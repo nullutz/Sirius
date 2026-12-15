@@ -1,6 +1,6 @@
 # Architecture
 
-[Anglais](../../architecture/README.md) · [Chinois simplifié](../../zh-CN/architecture/README.md) · [Chinois traditionnel](../../zh-TW/architecture/README.md) · [Japonais](../../ja/architecture/README.md) · **Français** · [Allemand](../../de/architecture/README.md) · [Espagnol](../../es/architecture/README.md) · [Arabe](../../ar/architecture/README.md)
+[English](../../architecture/README.md) · [简体中文](../../zh-CN/architecture/README.md) · [繁體中文](../../zh-TW/architecture/README.md) · [日本語](../../ja/architecture/README.md) · **Français** · [Deutsch](../../de/architecture/README.md) · [Español](../../es/architecture/README.md) · [العربية](../../ar/architecture/README.md)
 
 [Documentation](../README.md)
 

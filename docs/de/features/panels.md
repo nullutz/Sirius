@@ -1,6 +1,6 @@
 # Bereiche, Symbole und Regeln
 
-[Englisch](../../features/panels.md) · [Chinesisch (vereinfacht)](../../zh-CN/features/panels.md) · [Chinesisch (traditionell)](../../zh-TW/features/panels.md) · [Japanisch](../../ja/features/panels.md) · [Französisch](../../fr/features/panels.md) · **Deutsch** · [Spanisch](../../es/features/panels.md) · [Arabisch](../../ar/features/panels.md)
+[English](../../features/panels.md) · [简体中文](../../zh-CN/features/panels.md) · [繁體中文](../../zh-TW/features/panels.md) · [日本語](../../ja/features/panels.md) · [Français](../../fr/features/panels.md) · **Deutsch** · [Español](../../es/features/panels.md) · [العربية](../../ar/features/panels.md)
 
 [Dokumentation](../README.md)
 

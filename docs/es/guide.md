@@ -1,6 +1,6 @@
 # Primeros pasos
 
-[Inglés](../guide.md) · [Chino simplificado](../zh-CN/guide.md) · [Chino tradicional](../zh-TW/guide.md) · [Japonés](../ja/guide.md) · [Francés](../fr/guide.md) · [Alemán](../de/guide.md) · **Español** · [Árabe](../ar/guide.md)
+[English](../guide.md) · [简体中文](../zh-CN/guide.md) · [繁體中文](../zh-TW/guide.md) · [日本語](../ja/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · **Español** · [العربية](../ar/guide.md)
 
 [Documentación](README.md)
 

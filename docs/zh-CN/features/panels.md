@@ -1,6 +1,6 @@
 # 面板、图标与规则
 
-[英语](../../features/panels.md) · **简体中文** · [繁体中文](../../zh-TW/features/panels.md) · [日语](../../ja/features/panels.md) · [法语](../../fr/features/panels.md) · [德语](../../de/features/panels.md) · [西班牙语](../../es/features/panels.md) · [阿拉伯语](../../ar/features/panels.md)
+[English](../../features/panels.md) · **简体中文** · [繁體中文](../../zh-TW/features/panels.md) · [日本語](../../ja/features/panels.md) · [Français](../../fr/features/panels.md) · [Deutsch](../../de/features/panels.md) · [Español](../../es/features/panels.md) · [العربية](../../ar/features/panels.md)
 
 [文档首页](../README.md)
 

@@ -1,6 +1,6 @@
 # パネル、アイコン、分類ルール
 
-[英語](../../features/panels.md) · [簡体字中国語](../../zh-CN/features/panels.md) · [繁体字中国語](../../zh-TW/features/panels.md) · **日本語** · [フランス語](../../fr/features/panels.md) · [ドイツ語](../../de/features/panels.md) · [スペイン語](../../es/features/panels.md) · [アラビア語](../../ar/features/panels.md)
+[English](../../features/panels.md) · [简体中文](../../zh-CN/features/panels.md) · [繁體中文](../../zh-TW/features/panels.md) · **日本語** · [Français](../../fr/features/panels.md) · [Deutsch](../../de/features/panels.md) · [Español](../../es/features/panels.md) · [العربية](../../ar/features/panels.md)
 
 [ドキュメント](../README.md)
 

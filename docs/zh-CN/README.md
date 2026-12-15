@@ -1,6 +1,6 @@
 # Sirius Workspace 文档
 
-[英语](../README.md) · **简体中文** · [繁体中文](../zh-TW/README.md) · [日语](../ja/README.md) · [法语](../fr/README.md) · [德语](../de/README.md) · [西班牙语](../es/README.md) · [阿拉伯语](../ar/README.md)
+[English](../README.md) · **简体中文** · [繁體中文](../zh-TW/README.md) · [日本語](../ja/README.md) · [Français](../fr/README.md) · [Deutsch](../de/README.md) · [Español](../es/README.md) · [العربية](../ar/README.md)
 
 [项目首页](../../README.zh-CN.md)
 

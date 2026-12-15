@@ -1,6 +1,6 @@
 # 工作空間與搜尋
 
-[英文](../../features/workspaces.md) · [簡體中文](../../zh-CN/features/workspaces.md) · **繁體中文** · [日文](../../ja/features/workspaces.md) · [法文](../../fr/features/workspaces.md) · [德文](../../de/features/workspaces.md) · [西班牙文](../../es/features/workspaces.md) · [阿拉伯文](../../ar/features/workspaces.md)
+[English](../../features/workspaces.md) · [简体中文](../../zh-CN/features/workspaces.md) · **繁體中文** · [日本語](../../ja/features/workspaces.md) · [Français](../../fr/features/workspaces.md) · [Deutsch](../../de/features/workspaces.md) · [Español](../../es/features/workspaces.md) · [العربية](../../ar/features/workspaces.md)
 
 [文件首頁](../README.md)
 

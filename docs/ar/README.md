@@ -1,8 +1,8 @@
 # توثيق Sirius Workspace
 
-<div dir="rtl">
+[English](../README.md) · [简体中文](../zh-CN/README.md) · [繁體中文](../zh-TW/README.md) · [日本語](../ja/README.md) · [Français](../fr/README.md) · [Deutsch](../de/README.md) · [Español](../es/README.md) · **العربية**
 
-[الإنجليزية](../README.md) · [الصينية المبسطة](../zh-CN/README.md) · [الصينية التقليدية](../zh-TW/README.md) · [اليابانية](../ja/README.md) · [الفرنسية](../fr/README.md) · [الألمانية](../de/README.md) · [الإسبانية](../es/README.md) · **العربية**
+<div dir="rtl">
 
 [صفحة المشروع](../../README.ar.md)
 

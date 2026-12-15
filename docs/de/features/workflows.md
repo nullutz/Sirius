@@ -1,6 +1,6 @@
 # Dateiverschiebungen und Workflows
 
-[Englisch](../../features/workflows.md) · [Chinesisch (vereinfacht)](../../zh-CN/features/workflows.md) · [Chinesisch (traditionell)](../../zh-TW/features/workflows.md) · [Japanisch](../../ja/features/workflows.md) · [Französisch](../../fr/features/workflows.md) · **Deutsch** · [Spanisch](../../es/features/workflows.md) · [Arabisch](../../ar/features/workflows.md)
+[English](../../features/workflows.md) · [简体中文](../../zh-CN/features/workflows.md) · [繁體中文](../../zh-TW/features/workflows.md) · [日本語](../../ja/features/workflows.md) · [Français](../../fr/features/workflows.md) · **Deutsch** · [Español](../../es/features/workflows.md) · [العربية](../../ar/features/workflows.md)
 
 [Dokumentation](../README.md)
 

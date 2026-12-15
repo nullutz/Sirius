@@ -1,6 +1,6 @@
 # 入門指南
 
-[英文](../guide.md) · [簡體中文](../zh-CN/guide.md) · **繁體中文** · [日文](../ja/guide.md) · [法文](../fr/guide.md) · [德文](../de/guide.md) · [西班牙文](../es/guide.md) · [阿拉伯文](../ar/guide.md)
+[English](../guide.md) · [简体中文](../zh-CN/guide.md) · **繁體中文** · [日本語](../ja/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Español](../es/guide.md) · [العربية](../ar/guide.md)
 
 [文件首頁](README.md)
 

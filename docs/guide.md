@@ -1,6 +1,6 @@
 # Getting started
 
-**English** · [Simplified Chinese](zh-CN/guide.md) · [Traditional Chinese](zh-TW/guide.md) · [Japanese](ja/guide.md) · [French](fr/guide.md) · [German](de/guide.md) · [Spanish](es/guide.md) · [Arabic](ar/guide.md)
+**English** · [简体中文](zh-CN/guide.md) · [繁體中文](zh-TW/guide.md) · [日本語](ja/guide.md) · [Français](fr/guide.md) · [Deutsch](de/guide.md) · [Español](es/guide.md) · [العربية](ar/guide.md)
 
 [Documentation](README.md)
 

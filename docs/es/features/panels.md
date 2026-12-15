@@ -1,6 +1,6 @@
 # Paneles, iconos y reglas
 
-[Inglés](../../features/panels.md) · [Chino simplificado](../../zh-CN/features/panels.md) · [Chino tradicional](../../zh-TW/features/panels.md) · [Japonés](../../ja/features/panels.md) · [Francés](../../fr/features/panels.md) · [Alemán](../../de/features/panels.md) · **Español** · [Árabe](../../ar/features/panels.md)
+[English](../../features/panels.md) · [简体中文](../../zh-CN/features/panels.md) · [繁體中文](../../zh-TW/features/panels.md) · [日本語](../../ja/features/panels.md) · [Français](../../fr/features/panels.md) · [Deutsch](../../de/features/panels.md) · **Español** · [العربية](../../ar/features/panels.md)
 
 [Documentación](../README.md)
 

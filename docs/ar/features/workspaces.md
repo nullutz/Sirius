@@ -1,8 +1,8 @@
 # مساحات العمل والبحث
 
-<div dir="rtl">
+[English](../../features/workspaces.md) · [简体中文](../../zh-CN/features/workspaces.md) · [繁體中文](../../zh-TW/features/workspaces.md) · [日本語](../../ja/features/workspaces.md) · [Français](../../fr/features/workspaces.md) · [Deutsch](../../de/features/workspaces.md) · [Español](../../es/features/workspaces.md) · **العربية**
 
-[الإنجليزية](../../features/workspaces.md) · [الصينية المبسطة](../../zh-CN/features/workspaces.md) · [الصينية التقليدية](../../zh-TW/features/workspaces.md) · [اليابانية](../../ja/features/workspaces.md) · [الفرنسية](../../fr/features/workspaces.md) · [الألمانية](../../de/features/workspaces.md) · [الإسبانية](../../es/features/workspaces.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](../README.md)
 

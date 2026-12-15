@@ -1,6 +1,6 @@
 # 面板、圖示與規則
 
-[英文](../../features/panels.md) · [簡體中文](../../zh-CN/features/panels.md) · **繁體中文** · [日文](../../ja/features/panels.md) · [法文](../../fr/features/panels.md) · [德文](../../de/features/panels.md) · [西班牙文](../../es/features/panels.md) · [阿拉伯文](../../ar/features/panels.md)
+[English](../../features/panels.md) · [简体中文](../../zh-CN/features/panels.md) · **繁體中文** · [日本語](../../ja/features/panels.md) · [Français](../../fr/features/panels.md) · [Deutsch](../../de/features/panels.md) · [Español](../../es/features/panels.md) · [العربية](../../ar/features/panels.md)
 
 [文件首頁](../README.md)
 

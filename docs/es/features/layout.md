@@ -1,6 +1,6 @@
 # Diseño y apariencia
 
-[Inglés](../../features/layout.md) · [Chino simplificado](../../zh-CN/features/layout.md) · [Chino tradicional](../../zh-TW/features/layout.md) · [Japonés](../../ja/features/layout.md) · [Francés](../../fr/features/layout.md) · [Alemán](../../de/features/layout.md) · **Español** · [Árabe](../../ar/features/layout.md)
+[English](../../features/layout.md) · [简体中文](../../zh-CN/features/layout.md) · [繁體中文](../../zh-TW/features/layout.md) · [日本語](../../ja/features/layout.md) · [Français](../../fr/features/layout.md) · [Deutsch](../../de/features/layout.md) · **Español** · [العربية](../../ar/features/layout.md)
 
 [Documentación](../README.md)
 

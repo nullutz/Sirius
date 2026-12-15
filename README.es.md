@@ -1,6 +1,6 @@
 # Sirius Workspace 2.5.0.20
 
-[Inglés](README.md) · [Chino simplificado](README.zh-CN.md) · [Chino tradicional](README.zh-TW.md) · [Japonés](README.ja.md) · [Francés](README.fr.md) · [Alemán](README.de.md) · **Español** · [Árabe](README.ar.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Español** · [العربية](README.ar.md)
 
 [Documentación](docs/es/README.md) · [Arquitectura](docs/es/architecture/README.md) · [CLI y MCP](docs/es/cli-mcp.md)
 

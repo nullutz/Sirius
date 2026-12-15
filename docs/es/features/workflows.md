@@ -1,6 +1,6 @@
 # Traslado de archivos y flujos de trabajo
 
-[Inglés](../../features/workflows.md) · [Chino simplificado](../../zh-CN/features/workflows.md) · [Chino tradicional](../../zh-TW/features/workflows.md) · [Japonés](../../ja/features/workflows.md) · [Francés](../../fr/features/workflows.md) · [Alemán](../../de/features/workflows.md) · **Español** · [Árabe](../../ar/features/workflows.md)
+[English](../../features/workflows.md) · [简体中文](../../zh-CN/features/workflows.md) · [繁體中文](../../zh-TW/features/workflows.md) · [日本語](../../ja/features/workflows.md) · [Français](../../fr/features/workflows.md) · [Deutsch](../../de/features/workflows.md) · **Español** · [العربية](../../ar/features/workflows.md)
 
 [Documentación](../README.md)
 

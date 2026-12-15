@@ -1,6 +1,6 @@
 # Sauvegardes et restauration
 
-[Anglais](../../features/recovery.md) · [Chinois simplifié](../../zh-CN/features/recovery.md) · [Chinois traditionnel](../../zh-TW/features/recovery.md) · [Japonais](../../ja/features/recovery.md) · **Français** · [Allemand](../../de/features/recovery.md) · [Espagnol](../../es/features/recovery.md) · [Arabe](../../ar/features/recovery.md)
+[English](../../features/recovery.md) · [简体中文](../../zh-CN/features/recovery.md) · [繁體中文](../../zh-TW/features/recovery.md) · [日本語](../../ja/features/recovery.md) · **Français** · [Deutsch](../../de/features/recovery.md) · [Español](../../es/features/recovery.md) · [العربية](../../ar/features/recovery.md)
 
 [Documentation](../README.md)
 

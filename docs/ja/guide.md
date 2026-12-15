@@ -1,6 +1,6 @@
 # スタートガイド
 
-[英語](../guide.md) · [簡体字中国語](../zh-CN/guide.md) · [繁体字中国語](../zh-TW/guide.md) · **日本語** · [フランス語](../fr/guide.md) · [ドイツ語](../de/guide.md) · [スペイン語](../es/guide.md) · [アラビア語](../ar/guide.md)
+[English](../guide.md) · [简体中文](../zh-CN/guide.md) · [繁體中文](../zh-TW/guide.md) · **日本語** · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Español](../es/guide.md) · [العربية](../ar/guide.md)
 
 [ドキュメント](README.md)
 

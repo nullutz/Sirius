@@ -1,6 +1,6 @@
 # Backups and recovery
 
-**English** · [Simplified Chinese](../zh-CN/features/recovery.md) · [Traditional Chinese](../zh-TW/features/recovery.md) · [Japanese](../ja/features/recovery.md) · [French](../fr/features/recovery.md) · [German](../de/features/recovery.md) · [Spanish](../es/features/recovery.md) · [Arabic](../ar/features/recovery.md)
+**English** · [简体中文](../zh-CN/features/recovery.md) · [繁體中文](../zh-TW/features/recovery.md) · [日本語](../ja/features/recovery.md) · [Français](../fr/features/recovery.md) · [Deutsch](../de/features/recovery.md) · [Español](../es/features/recovery.md) · [العربية](../ar/features/recovery.md)
 
 [Documentation](../README.md)
 

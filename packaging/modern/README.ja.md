@@ -1,6 +1,6 @@
 # Windows 11 デスクトップの右クリックメニュー
 
-[英語](README.md) · [簡体字中国語](README.zh-CN.md) · [繁体字中国語](README.zh-TW.md) · **日本語** · [フランス語](README.fr.md) · [ドイツ語](README.de.md) · [スペイン語](README.es.md) · [アラビア語](README.ar.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
 [ドキュメント](../../docs/ja/README.md)
 

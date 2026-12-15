@@ -1,6 +1,6 @@
 # 文件移动与工作流
 
-[英语](../../features/workflows.md) · **简体中文** · [繁体中文](../../zh-TW/features/workflows.md) · [日语](../../ja/features/workflows.md) · [法语](../../fr/features/workflows.md) · [德语](../../de/features/workflows.md) · [西班牙语](../../es/features/workflows.md) · [阿拉伯语](../../ar/features/workflows.md)
+[English](../../features/workflows.md) · **简体中文** · [繁體中文](../../zh-TW/features/workflows.md) · [日本語](../../ja/features/workflows.md) · [Français](../../fr/features/workflows.md) · [Deutsch](../../de/features/workflows.md) · [Español](../../es/features/workflows.md) · [العربية](../../ar/features/workflows.md)
 
 [文档首页](../README.md)
 

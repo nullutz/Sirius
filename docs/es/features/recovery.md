@@ -1,6 +1,6 @@
 # Copias de seguridad y recuperación
 
-[Inglés](../../features/recovery.md) · [Chino simplificado](../../zh-CN/features/recovery.md) · [Chino tradicional](../../zh-TW/features/recovery.md) · [Japonés](../../ja/features/recovery.md) · [Francés](../../fr/features/recovery.md) · [Alemán](../../de/features/recovery.md) · **Español** · [Árabe](../../ar/features/recovery.md)
+[English](../../features/recovery.md) · [简体中文](../../zh-CN/features/recovery.md) · [繁體中文](../../zh-TW/features/recovery.md) · [日本語](../../ja/features/recovery.md) · [Français](../../fr/features/recovery.md) · [Deutsch](../../de/features/recovery.md) · **Español** · [العربية](../../ar/features/recovery.md)
 
 [Documentación](../README.md)
 

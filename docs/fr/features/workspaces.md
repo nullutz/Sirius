@@ -1,6 +1,6 @@
 # Espaces de travail et recherche
 
-[Anglais](../../features/workspaces.md) · [Chinois simplifié](../../zh-CN/features/workspaces.md) · [Chinois traditionnel](../../zh-TW/features/workspaces.md) · [Japonais](../../ja/features/workspaces.md) · **Français** · [Allemand](../../de/features/workspaces.md) · [Espagnol](../../es/features/workspaces.md) · [Arabe](../../ar/features/workspaces.md)
+[English](../../features/workspaces.md) · [简体中文](../../zh-CN/features/workspaces.md) · [繁體中文](../../zh-TW/features/workspaces.md) · [日本語](../../ja/features/workspaces.md) · **Français** · [Deutsch](../../de/features/workspaces.md) · [Español](../../es/features/workspaces.md) · [العربية](../../ar/features/workspaces.md)
 
 [Documentation](../README.md)
 

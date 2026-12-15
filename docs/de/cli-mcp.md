@@ -1,6 +1,6 @@
 # CLI und MCP
 
-[Englisch](../cli-mcp.md) · [Chinesisch (vereinfacht)](../zh-CN/cli-mcp.md) · [Chinesisch (traditionell)](../zh-TW/cli-mcp.md) · [Japanisch](../ja/cli-mcp.md) · [Französisch](../fr/cli-mcp.md) · **Deutsch** · [Spanisch](../es/cli-mcp.md) · [Arabisch](../ar/cli-mcp.md)
+[English](../cli-mcp.md) · [简体中文](../zh-CN/cli-mcp.md) · [繁體中文](../zh-TW/cli-mcp.md) · [日本語](../ja/cli-mcp.md) · [Français](../fr/cli-mcp.md) · **Deutsch** · [Español](../es/cli-mcp.md) · [العربية](../ar/cli-mcp.md)
 
 [Dokumentation](README.md)
 

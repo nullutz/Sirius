@@ -1,6 +1,6 @@
 # Disposition et apparence
 
-[Anglais](../../features/layout.md) · [Chinois simplifié](../../zh-CN/features/layout.md) · [Chinois traditionnel](../../zh-TW/features/layout.md) · [Japonais](../../ja/features/layout.md) · **Français** · [Allemand](../../de/features/layout.md) · [Espagnol](../../es/features/layout.md) · [Arabe](../../ar/features/layout.md)
+[English](../../features/layout.md) · [简体中文](../../zh-CN/features/layout.md) · [繁體中文](../../zh-TW/features/layout.md) · [日本語](../../ja/features/layout.md) · **Français** · [Deutsch](../../de/features/layout.md) · [Español](../../es/features/layout.md) · [العربية](../../ar/features/layout.md)
 
 [Documentation](../README.md)
 

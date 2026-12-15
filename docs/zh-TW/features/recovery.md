@@ -1,6 +1,6 @@
 # 備份與復原
 
-[英文](../../features/recovery.md) · [簡體中文](../../zh-CN/features/recovery.md) · **繁體中文** · [日文](../../ja/features/recovery.md) · [法文](../../fr/features/recovery.md) · [德文](../../de/features/recovery.md) · [西班牙文](../../es/features/recovery.md) · [阿拉伯文](../../ar/features/recovery.md)
+[English](../../features/recovery.md) · [简体中文](../../zh-CN/features/recovery.md) · **繁體中文** · [日本語](../../ja/features/recovery.md) · [Français](../../fr/features/recovery.md) · [Deutsch](../../de/features/recovery.md) · [Español](../../es/features/recovery.md) · [العربية](../../ar/features/recovery.md)
 
 [文件首頁](../README.md)
 

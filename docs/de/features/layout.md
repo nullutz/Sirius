@@ -1,6 +1,6 @@
 # Layout und Darstellung
 
-[Englisch](../../features/layout.md) · [Chinesisch (vereinfacht)](../../zh-CN/features/layout.md) · [Chinesisch (traditionell)](../../zh-TW/features/layout.md) · [Japanisch](../../ja/features/layout.md) · [Französisch](../../fr/features/layout.md) · **Deutsch** · [Spanisch](../../es/features/layout.md) · [Arabisch](../../ar/features/layout.md)
+[English](../../features/layout.md) · [简体中文](../../zh-CN/features/layout.md) · [繁體中文](../../zh-TW/features/layout.md) · [日本語](../../ja/features/layout.md) · [Français](../../fr/features/layout.md) · **Deutsch** · [Español](../../es/features/layout.md) · [العربية](../../ar/features/layout.md)
 
 [Dokumentation](../README.md)
 

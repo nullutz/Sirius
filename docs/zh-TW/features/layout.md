@@ -1,6 +1,6 @@
 # 版面配置與外觀
 
-[英文](../../features/layout.md) · [簡體中文](../../zh-CN/features/layout.md) · **繁體中文** · [日文](../../ja/features/layout.md) · [法文](../../fr/features/layout.md) · [德文](../../de/features/layout.md) · [西班牙文](../../es/features/layout.md) · [阿拉伯文](../../ar/features/layout.md)
+[English](../../features/layout.md) · [简体中文](../../zh-CN/features/layout.md) · **繁體中文** · [日本語](../../ja/features/layout.md) · [Français](../../fr/features/layout.md) · [Deutsch](../../de/features/layout.md) · [Español](../../es/features/layout.md) · [العربية](../../ar/features/layout.md)
 
 [文件首頁](../README.md)
 

@@ -1,6 +1,6 @@
 # 系统架构
 
-[英语](../../architecture/README.md) · **简体中文** · [繁体中文](../../zh-TW/architecture/README.md) · [日语](../../ja/architecture/README.md) · [法语](../../fr/architecture/README.md) · [德语](../../de/architecture/README.md) · [西班牙语](../../es/architecture/README.md) · [阿拉伯语](../../ar/architecture/README.md)
+[English](../../architecture/README.md) · **简体中文** · [繁體中文](../../zh-TW/architecture/README.md) · [日本語](../../ja/architecture/README.md) · [Français](../../fr/architecture/README.md) · [Deutsch](../../de/architecture/README.md) · [Español](../../es/architecture/README.md) · [العربية](../../ar/architecture/README.md)
 
 [文档首页](../README.md)
 

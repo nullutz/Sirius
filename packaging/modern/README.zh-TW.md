@@ -1,6 +1,6 @@
 # Windows 11 桌面快顯功能表
 
-[英文](README.md) · [簡體中文](README.zh-CN.md) · **繁體中文** · [日文](README.ja.md) · [法文](README.fr.md) · [德文](README.de.md) · [西班牙文](README.es.md) · [阿拉伯文](README.ar.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
 [文件首頁](../../docs/zh-TW/README.md)
 

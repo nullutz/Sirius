@@ -1,8 +1,8 @@
 # البنية المعمارية
 
-<div dir="rtl">
+[English](../../architecture/README.md) · [简体中文](../../zh-CN/architecture/README.md) · [繁體中文](../../zh-TW/architecture/README.md) · [日本語](../../ja/architecture/README.md) · [Français](../../fr/architecture/README.md) · [Deutsch](../../de/architecture/README.md) · [Español](../../es/architecture/README.md) · **العربية**
 
-[الإنجليزية](../../architecture/README.md) · [الصينية المبسطة](../../zh-CN/architecture/README.md) · [الصينية التقليدية](../../zh-TW/architecture/README.md) · [اليابانية](../../ja/architecture/README.md) · [الفرنسية](../../fr/architecture/README.md) · [الألمانية](../../de/architecture/README.md) · [الإسبانية](../../es/architecture/README.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](../README.md)
 

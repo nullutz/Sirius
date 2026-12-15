@@ -1,6 +1,6 @@
 # バックアップと復元
 
-[英語](../../features/recovery.md) · [簡体字中国語](../../zh-CN/features/recovery.md) · [繁体字中国語](../../zh-TW/features/recovery.md) · **日本語** · [フランス語](../../fr/features/recovery.md) · [ドイツ語](../../de/features/recovery.md) · [スペイン語](../../es/features/recovery.md) · [アラビア語](../../ar/features/recovery.md)
+[English](../../features/recovery.md) · [简体中文](../../zh-CN/features/recovery.md) · [繁體中文](../../zh-TW/features/recovery.md) · **日本語** · [Français](../../fr/features/recovery.md) · [Deutsch](../../de/features/recovery.md) · [Español](../../es/features/recovery.md) · [العربية](../../ar/features/recovery.md)
 
 [ドキュメント](../README.md)
 

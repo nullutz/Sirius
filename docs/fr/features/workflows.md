@@ -1,6 +1,6 @@
 # Déplacement de fichiers et automatisation
 
-[Anglais](../../features/workflows.md) · [Chinois simplifié](../../zh-CN/features/workflows.md) · [Chinois traditionnel](../../zh-TW/features/workflows.md) · [Japonais](../../ja/features/workflows.md) · **Français** · [Allemand](../../de/features/workflows.md) · [Espagnol](../../es/features/workflows.md) · [Arabe](../../ar/features/workflows.md)
+[English](../../features/workflows.md) · [简体中文](../../zh-CN/features/workflows.md) · [繁體中文](../../zh-TW/features/workflows.md) · [日本語](../../ja/features/workflows.md) · **Français** · [Deutsch](../../de/features/workflows.md) · [Español](../../es/features/workflows.md) · [العربية](../../ar/features/workflows.md)
 
 [Documentation](../README.md)
 

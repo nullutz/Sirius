@@ -1,6 +1,6 @@
 # レイアウトと外観
 
-[英語](../../features/layout.md) · [簡体字中国語](../../zh-CN/features/layout.md) · [繁体字中国語](../../zh-TW/features/layout.md) · **日本語** · [フランス語](../../fr/features/layout.md) · [ドイツ語](../../de/features/layout.md) · [スペイン語](../../es/features/layout.md) · [アラビア語](../../ar/features/layout.md)
+[English](../../features/layout.md) · [简体中文](../../zh-CN/features/layout.md) · [繁體中文](../../zh-TW/features/layout.md) · **日本語** · [Français](../../fr/features/layout.md) · [Deutsch](../../de/features/layout.md) · [Español](../../es/features/layout.md) · [العربية](../../ar/features/layout.md)
 
 [ドキュメント](../README.md)
 

@@ -1,8 +1,8 @@
 # التخطيط والمظهر
 
-<div dir="rtl">
+[English](../../features/layout.md) · [简体中文](../../zh-CN/features/layout.md) · [繁體中文](../../zh-TW/features/layout.md) · [日本語](../../ja/features/layout.md) · [Français](../../fr/features/layout.md) · [Deutsch](../../de/features/layout.md) · [Español](../../es/features/layout.md) · **العربية**
 
-[الإنجليزية](../../features/layout.md) · [الصينية المبسطة](../../zh-CN/features/layout.md) · [الصينية التقليدية](../../zh-TW/features/layout.md) · [اليابانية](../../ja/features/layout.md) · [الفرنسية](../../fr/features/layout.md) · [الألمانية](../../de/features/layout.md) · [الإسبانية](../../es/features/layout.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](../README.md)
 

@@ -1,8 +1,8 @@
 # البدء
 
-<div dir="rtl">
+[English](../guide.md) · [简体中文](../zh-CN/guide.md) · [繁體中文](../zh-TW/guide.md) · [日本語](../ja/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Español](../es/guide.md) · **العربية**
 
-[الإنجليزية](../guide.md) · [الصينية المبسطة](../zh-CN/guide.md) · [الصينية التقليدية](../zh-TW/guide.md) · [اليابانية](../ja/guide.md) · [الفرنسية](../fr/guide.md) · [الألمانية](../de/guide.md) · [الإسبانية](../es/guide.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](README.md)
 

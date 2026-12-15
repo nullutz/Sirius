@@ -1,8 +1,8 @@
 # نقل الملفات وسير العمل
 
-<div dir="rtl">
+[English](../../features/workflows.md) · [简体中文](../../zh-CN/features/workflows.md) · [繁體中文](../../zh-TW/features/workflows.md) · [日本語](../../ja/features/workflows.md) · [Français](../../fr/features/workflows.md) · [Deutsch](../../de/features/workflows.md) · [Español](../../es/features/workflows.md) · **العربية**
 
-[الإنجليزية](../../features/workflows.md) · [الصينية المبسطة](../../zh-CN/features/workflows.md) · [الصينية التقليدية](../../zh-TW/features/workflows.md) · [اليابانية](../../ja/features/workflows.md) · [الفرنسية](../../fr/features/workflows.md) · [الألمانية](../../de/features/workflows.md) · [الإسبانية](../../es/features/workflows.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](../README.md)
 

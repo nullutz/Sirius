@@ -1,8 +1,8 @@
 # واجهة سطر الأوامر وبروتوكول MCP
 
-<div dir="rtl">
+[English](../cli-mcp.md) · [简体中文](../zh-CN/cli-mcp.md) · [繁體中文](../zh-TW/cli-mcp.md) · [日本語](../ja/cli-mcp.md) · [Français](../fr/cli-mcp.md) · [Deutsch](../de/cli-mcp.md) · [Español](../es/cli-mcp.md) · **العربية**
 
-[الإنجليزية](../cli-mcp.md) · [الصينية المبسطة](../zh-CN/cli-mcp.md) · [الصينية التقليدية](../zh-TW/cli-mcp.md) · [اليابانية](../ja/cli-mcp.md) · [الفرنسية](../fr/cli-mcp.md) · [الألمانية](../de/cli-mcp.md) · [الإسبانية](../es/cli-mcp.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](README.md)
 

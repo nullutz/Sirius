@@ -1,8 +1,8 @@
 # النسخ الاحتياطي والاستعادة
 
-<div dir="rtl">
+[English](../../features/recovery.md) · [简体中文](../../zh-CN/features/recovery.md) · [繁體中文](../../zh-TW/features/recovery.md) · [日本語](../../ja/features/recovery.md) · [Français](../../fr/features/recovery.md) · [Deutsch](../../de/features/recovery.md) · [Español](../../es/features/recovery.md) · **العربية**
 
-[الإنجليزية](../../features/recovery.md) · [الصينية المبسطة](../../zh-CN/features/recovery.md) · [الصينية التقليدية](../../zh-TW/features/recovery.md) · [اليابانية](../../ja/features/recovery.md) · [الفرنسية](../../fr/features/recovery.md) · [الألمانية](../../de/features/recovery.md) · [الإسبانية](../../es/features/recovery.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](../README.md)
 

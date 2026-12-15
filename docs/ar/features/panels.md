@@ -1,8 +1,8 @@
 # اللوحات والأيقونات والقواعد
 
-<div dir="rtl">
+[English](../../features/panels.md) · [简体中文](../../zh-CN/features/panels.md) · [繁體中文](../../zh-TW/features/panels.md) · [日本語](../../ja/features/panels.md) · [Français](../../fr/features/panels.md) · [Deutsch](../../de/features/panels.md) · [Español](../../es/features/panels.md) · **العربية**
 
-[الإنجليزية](../../features/panels.md) · [الصينية المبسطة](../../zh-CN/features/panels.md) · [الصينية التقليدية](../../zh-TW/features/panels.md) · [اليابانية](../../ja/features/panels.md) · [الفرنسية](../../fr/features/panels.md) · [الألمانية](../../de/features/panels.md) · [الإسبانية](../../es/features/panels.md) · **العربية**
+<div dir="rtl">
 
 [فهرس التوثيق](../README.md)
 

@@ -1,6 +1,6 @@
 # Workspaces and search
 
-**English** · [Simplified Chinese](../zh-CN/features/workspaces.md) · [Traditional Chinese](../zh-TW/features/workspaces.md) · [Japanese](../ja/features/workspaces.md) · [French](../fr/features/workspaces.md) · [German](../de/features/workspaces.md) · [Spanish](../es/features/workspaces.md) · [Arabic](../ar/features/workspaces.md)
+**English** · [简体中文](../zh-CN/features/workspaces.md) · [繁體中文](../zh-TW/features/workspaces.md) · [日本語](../ja/features/workspaces.md) · [Français](../fr/features/workspaces.md) · [Deutsch](../de/features/workspaces.md) · [Español](../es/features/workspaces.md) · [العربية](../ar/features/workspaces.md)
 
 [Documentation](../README.md)
 
