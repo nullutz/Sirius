@@ -1,6 +1,8 @@
 # Sirius Workspace 2.5.0.20
 
-English · [Simplified Chinese](README.zh-CN.md) | [Documentation](docs/README.md) · [Architecture](docs/architecture/README.md) · [CLI and MCP](docs/cli-mcp.md)
+**English** · [Simplified Chinese](README.zh-CN.md) · [Traditional Chinese](README.zh-TW.md) · [Japanese](README.ja.md) · [French](README.fr.md) · [German](README.de.md) · [Spanish](README.es.md) · [Arabic](README.ar.md)
+
+[Documentation](docs/README.md) · [Architecture](docs/architecture/README.md) · [CLI and MCP](docs/cli-mcp.md)
 
 Sirius Workspace organizes your Windows 11 x64 desktop into panels. Give each workspace its own layout and switch between them with a shortcut. For example, keep project files in a work layout and share a tools panel across every workspace. Grouping, sorting and pinning icons leave the files in place.
 

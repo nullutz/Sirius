@@ -1,6 +1,8 @@
 # Workspaces and search
 
-English · [Simplified Chinese](../zh-CN/features/workspaces.md) | [Documentation](../README.md)
+**English** · [Simplified Chinese](../zh-CN/features/workspaces.md) · [Traditional Chinese](../zh-TW/features/workspaces.md) · [Japanese](../ja/features/workspaces.md) · [French](../fr/features/workspaces.md) · [German](../de/features/workspaces.md) · [Spanish](../es/features/workspaces.md) · [Arabic](../ar/features/workspaces.md)
+
+[Documentation](../README.md)
 
 A workspace stores panels, rules, icon assignments and a layout for each display setup. Switching workspaces changes the view of your desktop. The files stay where they are.
 

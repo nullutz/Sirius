@@ -1,6 +1,8 @@
 # 文件移动与工作流
 
-[English](../../features/workflows.md) · 简体中文 | [文档首页](../README.md)
+[英语](../../features/workflows.md) · **简体中文** · [繁体中文](../../zh-TW/features/workflows.md) · [日语](../../ja/features/workflows.md) · [法语](../../fr/features/workflows.md) · [德语](../../de/features/workflows.md) · [西班牙语](../../es/features/workflows.md) · [阿拉伯语](../../ar/features/workflows.md)
+
+[文档首页](../README.md)
 
 从托盘或设置打开 **控制与自动化**。本页介绍的本机操作无需开启 CLI 或 MCP 接入。目录授权、已注册动作和事件绑定仅在本次运行期间有效。
 

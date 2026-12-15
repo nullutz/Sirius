@@ -1,6 +1,8 @@
 # 系统架构
 
-[English](../../architecture/README.md) · 简体中文 | [文档首页](../README.md)
+[英语](../../architecture/README.md) · **简体中文** · [繁体中文](../../zh-TW/architecture/README.md) · [日语](../../ja/architecture/README.md) · [法语](../../fr/architecture/README.md) · [德语](../../de/architecture/README.md) · [西班牙语](../../es/architecture/README.md) · [阿拉伯语](../../ar/architecture/README.md)
+
+[文档首页](../README.md)
 
 `sirius-app` 的 Win32 界面线程负责维护工作空间状态。面板根据这份状态和当前目录索引显示内容。跨组拖动图标会改变保存的分组归属和显示顺序。移动实际文件、更改 Windows 桌面图标显隐和保存工作空间各有独立的恢复机制。
 
@@ -64,7 +66,7 @@ flowchart TB
 | 状态 | 提交与恢复方式 |
 | --- | --- |
 | 会话 · `workspaces/default.json` | 写线程先在 `history/` 中保留已验证的前一版，将临时文件刷盘并回读核对，再通过[同目录重命名](../../../crates/sirius-storage/src/atomic.rs)提交。启动时可从已验证的历史版本恢复，未提交的临时文件会被忽略。异常中断可能导致仍在内存中排队的编辑丢失。 |
-| 导出的工作空间 | 完整快照包含全部工作空间，省略撤销记录和控制请求回执。单独导出当前空间时还会移除其他空间和共享关系。导出文件可能包含本地路径。校验值可以发现数据损坏，无法证明文件来源。 |
+| 导出的工作空间 | 完整快照包含全部工作空间，省略撤销记录和控制请求回执。单独导出当前工作空间时，导出文件不包含其他工作空间及共享关系。导出文件可能包含本地路径。校验值可以发现数据损坏，无法证明文件来源。 |
 | Windows 桌面图标显隐 · `recovery/` | [接管桌面](../../../crates/sirius-app/src/takeover.rs)前，主程序检查可见面板是否覆盖桌面项，确认恢复入口可用。只有[守护进程和两份恢复记录](../../../crates/sirius-shell/src/desktop.rs)就绪后才会隐藏图标。正常退出时恢复原状态，主程序异常退出时辅助进程也可独立恢复。 |
 | 文件移动 · `moves/` | [sirius-automation](../../../crates/sirius-automation/src/lib.rs) 要求用户在本机确认，并重新核对已授权的目录和文件。同卷移动使用重命名，跨卷移动先复制并验证目标，再移除源文件。移动日志由当前用户的 Windows DPAPI 保护。 |
 

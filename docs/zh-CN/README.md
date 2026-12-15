@@ -1,6 +1,8 @@
 # Sirius Workspace 文档
 
-[English](../README.md) · 简体中文 | [项目首页](../../README.zh-CN.md)
+[英语](../README.md) · **简体中文** · [繁体中文](../zh-TW/README.md) · [日语](../ja/README.md) · [法语](../fr/README.md) · [德语](../de/README.md) · [西班牙语](../es/README.md) · [阿拉伯语](../ar/README.md)
+
+[项目首页](../../README.zh-CN.md)
 
 第一次使用请从[安装和首次启动](guide.md)开始。文档中的菜单名称与简体中文界面一致。
 

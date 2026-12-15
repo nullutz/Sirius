@@ -1,6 +1,8 @@
 # Windows 11 desktop context menu
 
-English · [Simplified Chinese](README.zh-CN.md) | [Documentation](../../docs/README.md)
+**English** · [Simplified Chinese](README.zh-CN.md) · [Traditional Chinese](README.zh-TW.md) · [Japanese](README.ja.md) · [French](README.fr.md) · [German](README.de.md) · [Spanish](README.es.md) · [Arabic](README.ar.md)
+
+[Documentation](../../docs/README.md)
 
 Right-click an empty part of the Windows desktop to open **Sirius Workspace**. The classic menu appears under **Show more options**. To enable or disable the menu, open **Settings → Preferences and system → Desktop context menu**. The integration registers only `DesktopBackground`, leaving file, folder, directory background and drive menus unchanged.
 

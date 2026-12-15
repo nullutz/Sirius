@@ -1,6 +1,8 @@
 # Backups and recovery
 
-English · [Simplified Chinese](../zh-CN/features/recovery.md) | [Documentation](../README.md)
+**English** · [Simplified Chinese](../zh-CN/features/recovery.md) · [Traditional Chinese](../zh-TW/features/recovery.md) · [Japanese](../ja/features/recovery.md) · [French](../fr/features/recovery.md) · [German](../de/features/recovery.md) · [Spanish](../es/features/recovery.md) · [Arabic](../ar/features/recovery.md)
+
+[Documentation](../README.md)
 
 Choose the smallest change that solves the problem. If you only need Windows desktop icons back, [restore icon visibility](../guide.md#restore-windows-desktop-icons). If a monitor is disconnected, [recall its panels](layout.md#find-a-panel-after-a-display-change) before replacing a layout.
 

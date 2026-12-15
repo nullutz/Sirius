@@ -1,6 +1,8 @@
 # Sirius Workspace 2.5.0.20
 
-[English](README.md) · 简体中文 | [文档首页](docs/zh-CN/README.md) · [架构](docs/zh-CN/architecture/README.md) · [CLI 与 MCP](docs/zh-CN/cli-mcp.md)
+[英语](README.md) · **简体中文** · [繁体中文](README.zh-TW.md) · [日语](README.ja.md) · [法语](README.fr.md) · [德语](README.de.md) · [西班牙语](README.es.md) · [阿拉伯语](README.ar.md)
+
+[文档首页](docs/zh-CN/README.md) · [架构](docs/zh-CN/architecture/README.md) · [CLI 与 MCP](docs/zh-CN/cli-mcp.md)
 
 Sirius Workspace 是一款 Windows 11 x64 桌面整理工具。把桌面图标分到面板里，为不同工作空间保存布局，再用快捷键切换。例如，可以让「项目资料」只出现在办公空间，让「常用工具」在所有空间共享。分组、排序和置顶都保留文件的原始位置。
 

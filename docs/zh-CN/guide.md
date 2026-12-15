@@ -1,6 +1,8 @@
 # 入门指南
 
-[English](../guide.md) · 简体中文 | [文档首页](README.md)
+[英语](../guide.md) · **简体中文** · [繁体中文](../zh-TW/guide.md) · [日语](../ja/guide.md) · [法语](../fr/guide.md) · [德语](../de/guide.md) · [西班牙语](../es/guide.md) · [阿拉伯语](../ar/guide.md)
+
+[文档首页](README.md)
 
 Sirius 适用于 Windows 11 x64。下文中的 **…** 指面板右上角的菜单按钮。
 

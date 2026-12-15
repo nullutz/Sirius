@@ -1,6 +1,8 @@
 # 工作空间与搜索
 
-[English](../../features/workspaces.md) · 简体中文 | [文档首页](../README.md)
+[英语](../../features/workspaces.md) · **简体中文** · [繁体中文](../../zh-TW/features/workspaces.md) · [日语](../../ja/features/workspaces.md) · [法语](../../fr/features/workspaces.md) · [德语](../../de/features/workspaces.md) · [西班牙语](../../es/features/workspaces.md) · [阿拉伯语](../../ar/features/workspaces.md)
+
+[文档首页](../README.md)
 
 工作空间保存面板、分类规则、图标归属，以及各显示器组合的布局。切换工作空间会改变桌面的显示方式，文件仍在原处。
 

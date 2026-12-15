@@ -1,6 +1,8 @@
 # 布局与外观
 
-[English](../../features/layout.md) · 简体中文 | [文档首页](../README.md)
+[英语](../../features/layout.md) · **简体中文** · [繁体中文](../../zh-TW/features/layout.md) · [日语](../../ja/features/layout.md) · [法语](../../fr/features/layout.md) · [德语](../../de/features/layout.md) · [西班牙语](../../es/features/layout.md) · [阿拉伯语](../../ar/features/layout.md)
+
+[文档首页](../README.md)
 
 每个工作空间会分别记住不同显示器组合的布局。例如，接上外接显示器时排好一套布局，拔下后再为笔记本屏幕排另一套。重新接上显示器时，Sirius 可调出匹配的布局。
 

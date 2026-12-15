@@ -1,6 +1,8 @@
 # Architecture
 
-English · [Simplified Chinese](../zh-CN/architecture/README.md) | [Documentation](../README.md)
+**English** · [Simplified Chinese](../zh-CN/architecture/README.md) · [Traditional Chinese](../zh-TW/architecture/README.md) · [Japanese](../ja/architecture/README.md) · [French](../fr/architecture/README.md) · [German](../de/architecture/README.md) · [Spanish](../es/architecture/README.md) · [Arabic](../ar/architecture/README.md)
+
+[Documentation](../README.md)
 
 The Win32 UI thread in `sirius-app` owns the workspace state. A panel shows a view of that state and the current directory index. Dragging an icon between groups changes its saved assignment and display order. Moving the underlying file, changing Explorer’s icon visibility and saving the workspace each have separate recovery paths.
 

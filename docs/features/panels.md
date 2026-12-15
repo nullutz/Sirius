@@ -1,6 +1,8 @@
 # Panels, icons and rules
 
-English · [Simplified Chinese](../zh-CN/features/panels.md) | [Documentation](../README.md)
+**English** · [Simplified Chinese](../zh-CN/features/panels.md) · [Traditional Chinese](../zh-TW/features/panels.md) · [Japanese](../ja/features/panels.md) · [French](../fr/features/panels.md) · [German](../de/features/panels.md) · [Spanish](../es/features/panels.md) · [Arabic](../ar/features/panels.md)
+
+[Documentation](../README.md)
 
 Use a group to collect items from different folders. Use a folder panel to follow one directory as its contents change. Both display references to your files.
 

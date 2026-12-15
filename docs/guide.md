@@ -1,6 +1,8 @@
 # Getting started
 
-English · [Simplified Chinese](zh-CN/guide.md) | [Documentation](README.md)
+**English** · [Simplified Chinese](zh-CN/guide.md) · [Traditional Chinese](zh-TW/guide.md) · [Japanese](ja/guide.md) · [French](fr/guide.md) · [German](de/guide.md) · [Spanish](es/guide.md) · [Arabic](ar/guide.md)
+
+[Documentation](README.md)
 
 Sirius runs on Windows 11 x64. This guide translates the app's Simplified Chinese labels into English. The **…** button opens a panel's menu.
 

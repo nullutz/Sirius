@@ -1,6 +1,8 @@
 # Layout and appearance
 
-English · [Simplified Chinese](../zh-CN/features/layout.md) | [Documentation](../README.md)
+**English** · [Simplified Chinese](../zh-CN/features/layout.md) · [Traditional Chinese](../zh-TW/features/layout.md) · [Japanese](../ja/features/layout.md) · [French](../fr/features/layout.md) · [German](../de/features/layout.md) · [Spanish](../es/features/layout.md) · [Arabic](../ar/features/layout.md)
+
+[Documentation](../README.md)
 
 Each workspace remembers a layout for each combination of displays. Arrange the panels once with an external monitor connected and again with just the laptop display. Sirius can recall the matching layout when you reconnect.
 

@@ -1,6 +1,8 @@
 # 面板、图标与规则
 
-[English](../../features/panels.md) · 简体中文 | [文档首页](../README.md)
+[英语](../../features/panels.md) · **简体中文** · [繁体中文](../../zh-TW/features/panels.md) · [日语](../../ja/features/panels.md) · [法语](../../fr/features/panels.md) · [德语](../../de/features/panels.md) · [西班牙语](../../es/features/panels.md) · [阿拉伯语](../../ar/features/panels.md)
+
+[文档首页](../README.md)
 
 要把不同目录的文件放在一起，用分组。要跟随某一个目录的内容变化，用文件夹面板。两者都通过引用显示文件。
 

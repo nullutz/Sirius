@@ -1,6 +1,8 @@
 # CLI and MCP
 
-English · [Simplified Chinese](zh-CN/cli-mcp.md) | [Documentation](README.md)
+**English** · [Simplified Chinese](zh-CN/cli-mcp.md) · [Traditional Chinese](zh-TW/cli-mcp.md) · [Japanese](ja/cli-mcp.md) · [French](fr/cli-mcp.md) · [German](de/cli-mcp.md) · [Spanish](es/cli-mcp.md) · [Arabic](ar/cli-mcp.md)
+
+[Documentation](README.md)
 
 Use `sirius-cli.exe` for scripts or `sirius-mcp.exe` to connect a Model Context Protocol client. Both use the same tools. The running Sirius app checks permissions, applies changes and prompts you before moving files or launching applications.
 

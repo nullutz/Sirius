@@ -1,6 +1,8 @@
 # Sirius Workspace documentation
 
-English · [Simplified Chinese](zh-CN/README.md) | [Project home](../README.md)
+**English** · [Simplified Chinese](zh-CN/README.md) · [Traditional Chinese](zh-TW/README.md) · [Japanese](ja/README.md) · [French](fr/README.md) · [German](de/README.md) · [Spanish](es/README.md) · [Arabic](ar/README.md)
+
+[Project home](../README.md)
 
 Start with [installation and first launch](guide.md). The interface uses Simplified Chinese. These guides use English translations for menu labels.
 

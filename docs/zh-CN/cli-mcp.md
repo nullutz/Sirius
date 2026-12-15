@@ -1,6 +1,8 @@
 # CLI 与 MCP
 
-[English](../cli-mcp.md) · 简体中文 | [文档首页](README.md)
+[英语](../cli-mcp.md) · **简体中文** · [繁体中文](../zh-TW/cli-mcp.md) · [日语](../ja/cli-mcp.md) · [法语](../fr/cli-mcp.md) · [德语](../de/cli-mcp.md) · [西班牙语](../es/cli-mcp.md) · [阿拉伯语](../ar/cli-mcp.md)
+
+[文档首页](README.md)
 
 编写脚本时可使用 `sirius-cli.exe`，连接模型上下文协议（MCP）客户端时使用 `sirius-mcp.exe`。两者共用同一套工具。运行中的 Sirius 主程序负责检查授权、应用更改，并在移动文件或启动应用前请你确认。
 

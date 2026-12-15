@@ -1,6 +1,8 @@
 # Windows 11 桌面右键菜单
 
-[English](README.md) · 简体中文 | [文档首页](../../docs/zh-CN/README.md)
+[英语](README.md) · **简体中文** · [繁体中文](README.zh-TW.md) · [日语](README.ja.md) · [法语](README.fr.md) · [德语](README.de.md) · [西班牙语](README.es.md) · [阿拉伯语](README.ar.md)
+
+[文档首页](../../docs/zh-CN/README.md)
 
 右键单击 Windows 桌面空白处即可打开 **Sirius Workspace** 子菜单。经典菜单入口位于「显示更多选项」中。可在「设置 → 偏好与系统 → 桌面右键菜单」中启用或关闭此功能。Sirius 只注册 `DesktopBackground`，不改变文件、文件夹、目录空白处或磁盘的右键菜单。
 

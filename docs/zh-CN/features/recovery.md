@@ -1,6 +1,8 @@
 # 备份与恢复
 
-[English](../../features/recovery.md) · 简体中文 | [文档首页](../README.md)
+[英语](../../features/recovery.md) · **简体中文** · [繁体中文](../../zh-TW/features/recovery.md) · [日语](../../ja/features/recovery.md) · [法语](../../fr/features/recovery.md) · [德语](../../de/features/recovery.md) · [西班牙语](../../es/features/recovery.md) · [阿拉伯语](../../ar/features/recovery.md)
+
+[文档首页](../README.md)
 
 先确定需要恢复的范围。如果只想找回 Windows 桌面图标，请[恢复图标显隐状态](../guide.md#恢复-windows-桌面图标)。如果只是拔掉了显示器，先[召回离线面板](layout.md#显示器变化后找回面板)，无需替换布局。
 

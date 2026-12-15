@@ -1,6 +1,8 @@
 # File moves and workflows
 
-English · [Simplified Chinese](../zh-CN/features/workflows.md) | [Documentation](../README.md)
+**English** · [Simplified Chinese](../zh-CN/features/workflows.md) · [Traditional Chinese](../zh-TW/features/workflows.md) · [Japanese](../ja/features/workflows.md) · [French](../fr/features/workflows.md) · [German](../de/features/workflows.md) · [Spanish](../es/features/workflows.md) · [Arabic](../ar/features/workflows.md)
+
+[Documentation](../README.md)
 
 Open **Control and automation** from the tray or Settings. You can use the local commands on this page with CLI and MCP access switched off. Directory grants, registered actions and event bindings last for the current Sirius session.
 
