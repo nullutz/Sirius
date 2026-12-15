@@ -55,7 +55,9 @@ Each panel has its own window. [sirius-render](../../crates/sirius-render/src/ba
 
 ## Local control
 
-The [control handler](../../crates/sirius-app/src/control.rs) checks session permissions in the app. Access starts disabled. Only the L0 opt-in survives a restart. Other processes in the same Windows logon session may use enabled permissions. [Widget buttons](../../crates/sirius-render/src/widget.rs) reference action IDs that the app resolves against the local registry of approved actions.
+The [control handler](../../crates/sirius-app/src/control.rs) checks permissions on each request. Access is off by default. Other processes in the same Windows sign-in session may use the permissions you grant. [Widget buttons](../../crates/sirius-render/src/widget.rs) reference action IDs that the app resolves against the local registry of approved actions.
+
+[Local access settings](../../crates/sirius-app/src/control/access.rs) are stored separately from workspace snapshots and undo history. They include L0, the independent L1–L3 switches, folder grants and L4 action registrations. Reusing a grant requires the same folder identity or the original executable fingerprint, as applicable. Access tokens, event bindings and confirmations expire with the session. Every move and launch requires local approval.
 
 Workspace writes carry `expected_revision` and `operation_id`. The app can replay a retained receipt for an identical request and rejects reuse of the ID for a different request. [Icon operations](../../crates/sirius-app/src/control/items.rs) also check the index generation because files can change between workspace edits. A successful write response waits for the storage thread. A client timeout can occur after dispatch, so check the revision and history before retrying. See [CLI and MCP](../cli-mcp.md).
 

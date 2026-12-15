@@ -10,7 +10,9 @@ Usa `sirius-cli.exe` para ejecutar comandos desde scripts o `sirius-mcp.exe` par
 
 Abre `sirius-app.exe`. En Configuración, activa **CLI / MCP** y confirma la solicitud. También puedes abrir **Control y automatización** desde el área de notificación y activar L0.
 
-**Otros programas de tu sesión de Windows pueden utilizar los permisos que concedas.** El acceso local está desactivado de forma predeterminada. Al reiniciarse, Sirius solo recuerda el ajuste de L0. Activa por separado los demás permisos en el menú del área de notificación.
+**Otros programas de tu sesión de Windows pueden utilizar los permisos que concedas.** El acceso local está desactivado de forma predeterminada. En **Control y automatización**, elige L1, L2 y L3 por separado. Al activar uno de estos permisos, los demás quedan como estaban.
+
+Sirius guarda en este equipo la configuración de L0, las opciones de L1 a L3, las carpetas autorizadas y las acciones registradas en L4. Los permisos que revoques de forma individual seguirán revocados al reiniciar. Si actualizas desde una versión que solo guardaba L0, solo se conserva ese ajuste. Cada sesión utiliza un token de acceso nuevo.
 
 | Nivel | Acciones que puede realizar el cliente |
 | --- | --- |
@@ -20,7 +22,7 @@ Abre `sirius-app.exe`. En Configuración, activa **CLI / MCP** y confirma la sol
 | L3 | Ver una vista previa y solicitar el traslado de archivos entre carpetas autorizadas. Las vistas previas pueden revelar nombres de archivos. Cada traslado requiere confirmación local. |
 | L4 | Solicitar por identificador el inicio de una aplicación o un lanzador de proyectos registrado en el equipo. Cada inicio requiere confirmación local. |
 
-Para desconectar el cliente, desactiva L0 o selecciona **Cerrar el acceso y revocar todos los permisos de la sesión**. Se borra la preferencia guardada, se invalida el token de sesión y se eliminan las autorizaciones, las acciones registradas y las vinculaciones de los flujos de trabajo. Espera a que termine cualquier operación en curso antes de desconectarte.
+Espera a que terminen las operaciones en curso. Si desactivas L0 o eliges **Desactivar el acceso y revocar todos los permisos**, Sirius borra todos los permisos guardados, las autorizaciones de carpetas y las acciones registradas. También invalida el token actual y elimina los vínculos de los flujos de trabajo.
 
 ## Usar la CLI
 
@@ -41,7 +43,7 @@ Usa `read` con `sirius://monitors`, `sirius://workspaces`, `sirius://panels` o `
 
 ## Conectar un cliente MCP
 
-Selecciona **Control y automatización → Mostrar la ruta del ejecutable MCP stdio**. Copia la ruta absoluta y úsala en el cliente como comando de inicio del servidor. En esta configuración TOML, sustituye la ruta de ejemplo por la de tu equipo.
+Selecciona **Control y automatización → Ver ruta del ejecutable MCP stdio**. Copia la ruta absoluta y úsala en el cliente como comando de inicio del servidor. En esta configuración TOML, sustituye la ruta de ejemplo por la de tu equipo.
 
 ```toml
 [mcp_servers.sirius]
@@ -52,7 +54,7 @@ El transporte predeterminado es stdio. `sirius-cli.exe --stdio` ofrece la misma 
 
 ### Acceso HTTP local opcional
 
-Obtén el token en **Control y automatización → Mostrar token de sesión (HTTP / modo de compatibilidad)**. Pásalo al proceso del servidor mediante `SIRIUS_TOKEN` y ejecuta `.\sirius-mcp.exe --http 8765`. Configura el cliente para enviar solicitudes POST a `http://127.0.0.1:8765/mcp` con estas cabeceras.
+Obtén el token en **Control y automatización → Ver token de sesión (HTTP / modo de compatibilidad)**. Pásalo al proceso del servidor mediante `SIRIUS_TOKEN` y ejecuta `.\sirius-mcp.exe --http 8765`. Configura el cliente para enviar solicitudes POST a `http://127.0.0.1:8765/mcp` con estas cabeceras.
 
 ```http
 Origin: http://127.0.0.1:8765
