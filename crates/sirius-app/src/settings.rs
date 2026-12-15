@@ -17,8 +17,15 @@ use windows_sys::{
 
 pub const CLASS: *const u16 = w!("SiriusWorkspace.Preferences.v1");
 const TBM_GETPOS: u32 = WM_USER;
-const WIDTH: i32 = 816;
-const HEIGHT: i32 = 546;
+const WIDTH: i32 = 960;
+const HEIGHT: i32 = 592;
+const SIDEBAR: i32 = 220;
+const CONTENT: i32 = SIDEBAR + 28;
+const COLUMN: i32 = 332;
+const RIGHT: i32 = CONTENT + COLUMN + 20;
+const FOOTER: i32 = 516;
+const SLIDER_TOP: i32 = 184;
+const SLIDER_STEP: i32 = 104;
 const APPEARANCE: usize = 301;
 const SYSTEM: usize = 302;
 const BACKUPS: usize = 303;
@@ -36,6 +43,7 @@ const FROSTED: usize = 314;
 const LOCAL_ACCESS: usize = 315;
 const LANGUAGE: usize = 316;
 const SLIDERS: [(usize, i32, i32); 3] = [(OPACITY, 25, 100), (SIZE, 16, 96), (RADIUS, 0, 64)];
+const PAGES: [&str; 3] = ["面板外观", "偏好与系统", "布局与备份"];
 
 fn language_options() -> impl Iterator<Item = Option<Language>> {
     std::iter::once(None).chain(Language::ALL.into_iter().map(Some))
@@ -65,7 +73,15 @@ unsafe extern "system" fn slider_focus(
         if m == WM_KILLFOCUS && GetCapture() != h {
             SendMessageW(GetParent(h), WM_HSCROLL, TB_ENDTRACK as usize, h as isize);
         }
-        DefSubclassProc(h, m, w, l)
+        let result = DefSubclassProc(h, m, w, l);
+        if matches!(
+            m,
+            WM_SETFOCUS | WM_KILLFOCUS | WM_CAPTURECHANGED | WM_LBUTTONDOWN | WM_LBUTTONUP
+        ) || (m == TBM_SETPOS && w != 0)
+        {
+            repaint(h);
+        }
+        result
     }
 }
 
@@ -160,7 +176,8 @@ struct Info {
     backend: String,
     requests_material: bool,
     frosted: &'static str,
-    keys: String,
+    icon_key: bool,
+    panel_key: bool,
     desktop: &'static str,
     status: String,
     screens: String,
@@ -214,6 +231,20 @@ pub unsafe extern "system" fn window_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM)
             WM_PRINTCLIENT => {
                 paint::background(h, w as HDC);
                 0
+            }
+            WM_NOTIFY
+                if l != 0
+                    && matches!(w, OPACITY | SIZE | RADIUS)
+                    && (*(l as *const NMHDR)).code == NM_CUSTOMDRAW =>
+            {
+                paint::slider::draw(&*(l as *const NMCUSTOMDRAW))
+            }
+            WM_HSCROLL
+                if l != 0
+                    && matches!(GetDlgCtrlID(l as HWND) as usize, OPACITY | SIZE | RADIUS) =>
+            {
+                repaint(l as HWND);
+                win::wnd(h, m, w, l)
             }
             WM_MEASUREITEM if w == SELECT && l != 0 => {
                 (*(l as *mut MEASUREITEMSTRUCT)).itemHeight = 28 * GetDpiForWindow(h) / 96;
@@ -286,29 +317,44 @@ impl Settings {
             color_draft: None,
         };
         form.resize(true);
-        for (id, name, x) in [
-            (APPEARANCE, t("面板外观"), 340),
-            (SYSTEM, t("偏好与系统"), 492),
-            (BACKUPS, t("布局与备份"), 644),
-        ] {
-            form.button(0, id, name, [x, 13, 148, 36])?;
+        for (i, name) in PAGES.into_iter().enumerate() {
+            form.button(
+                0,
+                APPEARANCE + i,
+                t(name),
+                [14, 88 + i as i32 * 52, SIDEBAR - 28, 46],
+            )?;
         }
-        form.add(
+        for (i, (id, name)) in [
+            (27, t("工作空间…")),
+            (28, t("全局搜索…")),
+            (29, t("控制与自动化…")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            form.button(0, id, name, [14, 302 + i as i32 * 48, SIDEBAR - 28, 44])?;
+        }
+        form.button(0, LOCAL_ACCESS, "CLI / MCP", [14, 490, SIDEBAR - 28, 44])?;
+        form.button(APPEARANCE, RESET, t("恢复默认外观"), [546, 22, 198, 40])?;
+        form.button(APPEARANCE, APPLY, t("应用到全部…"), [756, 22, 176, 40])?;
+        let selector = form.add(
             APPEARANCE,
             SELECT,
             t("选择面板"),
-            [136, 82, 270, 236],
+            [444, 96, 468, 236],
             w!("COMBOBOX"),
             (CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS) as u32 | WS_VSCROLL,
         )?;
+        unsafe {
+            SetWindowSubclass(selector, Some(paint::selector), 1, 0);
+        }
         form.combo_height();
-        form.button(APPEARANCE, RESET, t("恢复默认外观"), [422, 81, 181, 36])?;
-        form.button(APPEARANCE, APPLY, t("应用到全部…"), [611, 81, 181, 36])?;
         let hex = form.add(
             APPEARANCE,
             HEX,
             "",
-            [272, 151, 99, 24],
+            [458, 188, 96, 24],
             w!("EDIT"),
             (ES_CENTER | ES_AUTOHSCROLL) as u32,
         )?;
@@ -319,17 +365,17 @@ impl Settings {
             APPEARANCE,
             COLOR,
             t("主题色"),
-            [44, 188, 331, 226],
+            [CONTENT + 10, 223, COLUMN - 20, 256],
             null(),
             0,
         )?;
         for (i, (id, min, max)) in SLIDERS.iter().copied().enumerate() {
-            let y = 181 + i as i32 * 92;
+            let y = SLIDER_TOP + 38 + i as i32 * SLIDER_STEP;
             let h = form.add(
                 APPEARANCE,
                 id,
                 [t("不透明度"), t("图标大小"), t("面板圆角")][i],
-                [430, y, 344, 34],
+                [RIGHT + 12, y, COLUMN - 24, 34],
                 TRACKBAR_CLASSW,
                 TBS_NOTICKS | TBS_BOTH,
             )?;
@@ -342,22 +388,45 @@ impl Settings {
                 SendMessageW(h, TBM_SETPAGESIZE, 0, 5);
             }
         }
-        for (id, label, rect) in [
-            (11, t("硬件加速"), [44, 133, 152, 38]),
-            (13, t("深色面板"), [206, 133, 152, 38]),
-            (FROSTED, t("毛玻璃"), [368, 133, 128, 38]),
-            (14, t("低功耗"), [506, 133, 128, 38]),
-            (12, t("重试渲染"), [644, 133, 128, 38]),
-            (15, t("登录时启动"), [44, 302, 156, 38]),
-            (16, t("桌面右键菜单"), [210, 302, 220, 38]),
-            (AUTO, t("启动时接管"), [440, 302, 158, 38]),
-            (17, t("立即接管…"), [608, 302, 164, 38]),
-            (10, t("退出程序"), [652, 381, 120, 34]),
+        let language = format!("{} · {}", t("语言"), current().name());
+        form.button(SYSTEM, LANGUAGE, &language, [676, 22, 256, 40])?;
+        for (column, rows, action) in [
+            (
+                CONTENT,
+                &[
+                    (11, t("硬件加速")),
+                    (13, t("深色面板")),
+                    (FROSTED, t("毛玻璃")),
+                    (14, t("低功耗")),
+                ][..],
+                (12, t("重试渲染")),
+            ),
+            (
+                RIGHT,
+                &[
+                    (15, t("登录时启动")),
+                    (16, t("桌面右键菜单")),
+                    (AUTO, t("启动时接管")),
+                ][..],
+                (17, t("立即接管…")),
+            ),
         ] {
-            form.button(SYSTEM, id, label, rect)?;
+            for (row, &(id, title)) in rows.iter().enumerate() {
+                form.button(
+                    SYSTEM,
+                    id,
+                    title,
+                    [column + 10, 136 + row as i32 * 38, COLUMN - 20, 38],
+                )?;
+            }
+            form.button(
+                SYSTEM,
+                action.0,
+                action.1,
+                [column + 20, 358, COLUMN - 40, 36],
+            )?;
         }
-        let language = format!("{} · {} ▾", t("语言"), current().name());
-        form.button(SYSTEM, LANGUAGE, &language, [530, 257, 242, 36])?;
+        form.button(SYSTEM, 10, t("退出程序"), [CONTENT, FOOTER + 18, 164, 40])?;
         for (i, (id, label)) in [
             (18, t("保存快照")),
             (19, t("导出快照…")),
@@ -376,19 +445,15 @@ impl Settings {
                 id,
                 label,
                 [
-                    44 + (i % 4) as i32 * 184,
-                    136 + (i / 4) as i32 * 148,
-                    176,
-                    38,
+                    CONTENT + 20 + (i % 4) as i32 * 164,
+                    if i < 4 { 135 } else { 326 },
+                    152,
+                    84,
                 ],
             )?;
         }
-        form.button(0, 27, t("工作空间…"), [24, 454, 140, 36])?;
-        form.button(0, 28, t("全局搜索…"), [172, 454, 110, 36])?;
-        form.button(0, 29, t("控制与自动化…"), [290, 454, 145, 36])?;
-        form.button(0, LOCAL_ACCESS, "CLI / MCP", [443, 454, 143, 36])?;
-        form.button(0, 6, t("撤销上一步"), [594, 454, 100, 36])?;
-        form.button(0, 26, t("完成"), [702, 454, 90, 36])?;
+        form.button(0, 6, t("撤销上一步"), [672, FOOTER + 18, 138, 40])?;
+        form.button(0, 26, t("完成"), [822, FOOTER + 18, 110, 40])?;
         Ok(form)
     }
     fn add(
@@ -445,8 +510,11 @@ impl Settings {
         label: &str,
         rect: [i32; 4],
     ) -> Result<(), String> {
-        self.add(page, id, label, rect, w!("BUTTON"), BS_OWNERDRAW as u32)
-            .map(|_| ())
+        let h = self.add(page, id, label, rect, w!("BUTTON"), BS_OWNERDRAW as u32)?;
+        unsafe {
+            SetWindowSubclass(h, Some(paint::button_hover), 1, 0);
+        }
+        Ok(())
     }
     fn combo_height(&self) {
         if let Some(c) = self.controls.get(&SELECT) {
@@ -704,17 +772,8 @@ impl Settings {
                     .filter(|p| p.shown && !p.failed)
                     .map(|p| (p.renderer.hardware(), p.frosted_applied())),
             );
-            let key = if app.hotkey {
-                t("Ctrl + Alt + R   恢复桌面")
-            } else {
-                t("恢复热键已被占用，接管不可用")
-            };
-            let toggle = if app.toggle_key {
-                t("Ctrl + Alt + 空格   显隐面板")
-            } else {
-                t("显隐热键不可用")
-            };
-            info.keys = format!("{toggle}       {key}");
+            info.icon_key = app.hotkey;
+            info.panel_key = app.toggle_key;
             info.desktop = app.desktop_status();
             for (cmd, title, on) in [
                 (11, t("硬件加速"), s.render.hardware_acceleration),
@@ -990,9 +1049,9 @@ impl App {
                 s.publish();
                 let index = (control.saturating_sub(OPACITY)) as i32;
                 let [x, y, w, h] = if matches!(control, COLOR | HEX) {
-                    [216, 142, 162, 42]
+                    [414, 176, 152, 46]
                 } else {
-                    [563, 144 + index * 92, 217, 36]
+                    [RIGHT + 194, SLIDER_TOP + index * SLIDER_STEP, 122, 32]
                 };
                 let rect = RECT {
                     left: s.fonts.scale(x),
@@ -1060,6 +1119,7 @@ impl App {
             return;
         }
         if cmd == SELECT && matches!(u32::from(code), CBN_SELCHANGE | CBN_CLOSEUP) {
+            repaint(s.get(SELECT));
             if unsafe { SendMessageW(s.get(SELECT), CB_GETDROPPEDSTATE, 0, 0) } != 0 {
                 return;
             }
@@ -1355,6 +1415,10 @@ mod tests {
             live.panels[1].title = "偏好与系统".into();
             let selected = live.add("语言".into(), Kind::Virtual);
             let baseline = app.session.live.clone();
+            // Exercise the available shortcut captions without registering
+            // global hotkeys or creating a live tray on this desktop.
+            app.hotkey = true;
+            app.toggle_key = true;
             app.panel_settings(selected);
             let label = |h: HWND| {
                 let mut buf = [0u16; 256];
@@ -1375,7 +1439,7 @@ mod tests {
                     assert_eq!(label(form.get(APPEARANCE)), t("面板外观"));
                     assert_eq!(
                         label(form.get(LANGUAGE)),
-                        format!("{} · {} ▾", t("语言"), lang.name())
+                        format!("{} · {}", t("语言"), lang.name())
                     );
                     assert!(form.info.switches[&11].1);
                     assert!(!form.info.switches[&FROSTED].1);
@@ -1389,7 +1453,30 @@ mod tests {
                         app.show_settings(false);
                         let form = app.settings.as_ref().unwrap();
                         assert_eq!(form.info.page, page);
-                        let preview = root.path().join("preview.bmp");
+                        assert_eq!(form.info.icon_key, page == SYSTEM);
+                        assert_eq!(form.info.panel_key, page == SYSTEM);
+                        for (&id, c) in &form.controls {
+                            let visible =
+                                unsafe { GetWindowLongW(c.h, GWL_STYLE) as u32 & WS_VISIBLE != 0 };
+                            assert_eq!(visible, c.page == 0 || c.page == page, "control {id}");
+                            if visible {
+                                let [x, y, width, height] = c.rect;
+                                assert!(
+                                    x >= 0 && x + width <= WIDTH && y >= 0 && y + height <= HEIGHT,
+                                    "control {id}"
+                                );
+                            }
+                        }
+                        let preview = if std::env::var_os("SIRIUS_SETTINGS_PREVIEW")
+                            .is_some_and(|s| s == "1")
+                        {
+                            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                                .join("../../target/previews");
+                            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                            dir.join(format!("settings-{}-{page}.bmp", lang.code()))
+                        } else {
+                            root.path().join("preview.bmp")
+                        };
                         crate::capture::save(form.h, &preview)?;
                     }
                     assert_eq!(app.state(), &*baseline);

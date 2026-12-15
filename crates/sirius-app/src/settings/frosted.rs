@@ -8,7 +8,7 @@ pub(super) fn label(
     active: impl Iterator<Item = (bool, bool)>,
 ) -> &'static str {
     if !enabled {
-        return t("毛玻璃需要硬件加速。低功耗模式会关闭透明效果。");
+        return t("毛玻璃需要硬件加速，低功耗时关闭透明效果。");
     }
     if low_power {
         return t("低功耗模式下暂停毛玻璃，面板保持不透明。");
