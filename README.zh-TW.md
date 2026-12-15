@@ -1,4 +1,4 @@
-# Sirius Workspace 2.6.0.21
+# Sirius Workspace 2.6.1.22
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
@@ -6,7 +6,7 @@
 
 Sirius Workspace 是一款 Windows 11 x64 桌面整理工具。把桌面圖示分到面板裡，為不同工作空間儲存版面配置，再用快速鍵切換。例如，可以讓「專案資料」只出現在辦公空間，讓「常用工具」在所有空間共用。分組、排序和釘選至頂端都保留檔案的原始位置。
 
-> **桌面圖示**　首次啟動時，Sirius 預設嘗試隱藏 Windows 桌面圖示，由面板顯示檔案和資料夾。資源回收筒等系統圖示也會隱藏。按 **Ctrl + Alt + R** 可復原接管前的狀態，並關閉啟動時自動接管。
+> **桌面圖示**　首次啟動時，Sirius 預設嘗試隱藏 Windows 桌面圖示，由面板顯示檔案和資料夾。資源回收筒等系統圖示也會隱藏。按 **Ctrl + Alt + R** 可暫時顯示或隱藏 Windows 圖示。若要關閉啟動時自動接管，請使用通知區域的功能表。
 
 ## 開始使用
 

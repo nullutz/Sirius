@@ -10,7 +10,9 @@ Mit `sirius-cli.exe` steuerst du Sirius aus Skripten. Über `sirius-mcp.exe` ver
 
 Starte `sirius-app.exe`. Aktiviere **CLI / MCP** in den Einstellungen und bestätige die Rückfrage. Alternativ kannst du über das Symbol im Infobereich **Steuerung und Automatisierung** öffnen und L0 aktivieren.
 
-**Auch andere Programme in deiner Windows-Anmeldesitzung können die erteilten Berechtigungen nutzen.** Der lokale Zugriff ist standardmäßig ausgeschaltet. Bei einem Neustart von Sirius bleibt nur die Einstellung für L0 erhalten. Weitere Berechtigungen vergibst du einzeln im Menü im Infobereich.
+**Auch andere Programme in deiner Windows-Anmeldesitzung können die erteilten Berechtigungen nutzen.** Der lokale Zugriff ist standardmäßig ausgeschaltet. Unter **Steuerung und Automatisierung** wählst du L1, L2 und L3 einzeln aus. Keine dieser Freigaben aktiviert weitere Berechtigungen.
+
+Sirius speichert die Einstellung für L0, deine Auswahl für L1 bis L3, freigegebene Ordner und unter L4 registrierte Aktionen auf diesem PC. Einzeln entzogene Berechtigungen bleiben auch nach einem Neustart entzogen. Beim Update von einer Version, die nur L0 gespeichert hat, wird nur diese Einstellung übernommen. Jede Sitzung erhält ein neues Zugriffstoken.
 
 | Stufe | Was der Client darf |
 | --- | --- |
@@ -20,7 +22,7 @@ Starte `sirius-app.exe`. Aktiviere **CLI / MCP** in den Einstellungen und bestä
 | L3 | Das Verschieben von Dateien zwischen freigegebenen Ordnern in der Vorschau prüfen und anfordern. Die Vorschau kann Dateinamen offenlegen. Vor jedem Verschieben ist eine lokale Bestätigung erforderlich. |
 | L4 | Den Start einer lokal registrierten Anwendung oder eines Projektstarters per ID anfordern. Jeder Start muss vor Ort bestätigt werden. |
 
-Zum Trennen schaltest du L0 aus oder wählst **Zugriff beenden und alle Sitzungsberechtigungen widerrufen**. Dadurch werden die gespeicherte Freigabe, das Sitzungstoken, alle Berechtigungen, die registrierten Aktionen und die Workflow-Zuordnungen zurückgesetzt. Warte zunächst, bis laufende Vorgänge abgeschlossen sind.
+Warte, bis alle laufenden Vorgänge abgeschlossen sind. Wenn du L0 ausschaltest oder **Zugriff deaktivieren und alle Berechtigungen widerrufen** wählst, löscht Sirius alle gespeicherten Berechtigungen, Ordnerfreigaben und registrierten Aktionen. Das aktuelle Token wird ungültig und die Workflow-Zuordnungen werden entfernt.
 
 ## Die CLI verwenden
 
@@ -41,7 +43,7 @@ Mit `read` liest du `sirius://monitors`, `sirius://workspaces`, `sirius://panels
 
 ## Einen MCP-Client verbinden
 
-Wähle **Steuerung und Automatisierung → Pfad zum MCP-stdio-Programm anzeigen**. Kopiere den absoluten Pfad und gib ihn im Client als Startbefehl für den Server an. Ersetze den Beispielpfad in dieser TOML-Konfiguration durch deinen eigenen.
+Wähle **Steuerung und Automatisierung → Pfad zur MCP-stdio-Anwendung anzeigen**. Kopiere den absoluten Pfad und gib ihn im Client als Startbefehl für den Server an. Ersetze den Beispielpfad in dieser TOML-Konfiguration durch deinen eigenen.
 
 ```toml
 [mcp_servers.sirius]

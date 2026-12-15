@@ -10,7 +10,9 @@ Utilisez `sirius-cli.exe` dans vos scripts ou `sirius-mcp.exe` pour connecter un
 
 Lancez `sirius-app.exe`. Dans les paramètres, activez **CLI / MCP** et confirmez. Vous pouvez aussi ouvrir **Contrôle et automatisation** depuis le menu de notification et activer L0.
 
-**Les autres programmes de votre session Windows peuvent utiliser les autorisations que vous accordez.** L’accès local est désactivé par défaut. Seul le réglage L0 est conservé après un redémarrage. Accordez séparément les autorisations supplémentaires dans le menu de notification.
+**Les autres programmes de votre session Windows peuvent utiliser les autorisations que vous accordez.** L’accès local est désactivé par défaut. Dans **Contrôle et automatisation**, choisissez séparément L1, L2 et L3. Activer une autorisation n’en accorde aucune autre.
+
+Sirius conserve sur ce PC le réglage L0, vos choix pour L1 à L3, les dossiers autorisés et les actions enregistrées sous L4. Les autorisations révoquées individuellement le restent après un redémarrage. Si vous mettez à jour une version qui enregistrait uniquement L0, seul ce réglage est repris. Chaque session utilise un nouveau jeton d’accès.
 
 | Accès | Possibilités du client |
 | --- | --- |
@@ -20,7 +22,7 @@ Lancez `sirius-app.exe`. Dans les paramètres, activez **CLI / MCP** et confirme
 | L3 | Prévisualiser et demander des déplacements de fichiers sur le disque entre des dossiers autorisés. Les aperçus peuvent révéler les noms des fichiers. Chaque déplacement nécessite une confirmation locale. |
 | L4 | Demander le lancement d’une application ou d’un lanceur de projet enregistré localement en précisant son identifiant. Chaque lancement nécessite une confirmation locale. |
 
-Pour vous déconnecter, désactivez L0 ou choisissez **Déconnecter et révoquer toutes les autorisations de la session**. Cette opération efface le réglage mémorisé, invalide le jeton de session et supprime les autorisations, les actions enregistrées et les associations d’automatisation. Attendez au préalable la fin des opérations en cours.
+Attendez la fin des opérations en cours. Désactiver L0 ou choisir **Désactiver l’accès et révoquer toutes les autorisations** efface les permissions enregistrées, les autorisations d’accès aux dossiers et les actions enregistrées. Le jeton en cours est invalidé et les associations d’automatisation sont supprimées.
 
 ## Utiliser la CLI
 

@@ -1,4 +1,4 @@
-//! The restore shortcut must still work while the main STA is inside a
+//! The shortcut must still reveal icons while the main STA is inside a
 //! third-party OLE drag loop, a modal dialog or a slow Shell call.
 use super::*;
 use sirius_index::Entry;
@@ -34,8 +34,7 @@ fn pending_setup_blocks_normal_startup_without_touching_recovery() {
 
 pub struct RestoreKey(u32);
 impl RestoreKey {
-    pub fn start(owner: HWND, recovery: PathBuf) -> Option<Self> {
-        let owner = owner as isize;
+    pub fn start(sink: Sink, recovery: PathBuf) -> Option<Self> {
         let (send, recv) = mpsc::sync_channel(1);
         thread::Builder::new()
             .name("desktop-restore".into())
@@ -49,10 +48,8 @@ impl RestoreKey {
                     if send.send(GetCurrentThreadId()).is_ok() {
                         while GetMessageW(&mut msg, NONE, 0, 0) > 0 {
                             if msg.message == WM_HOTKEY && msg.wParam == 1 {
-                                // A successful recovery consumes the marker. The main thread's
-                                // follow-up is safe to repeat, and releases its watchdog handle.
-                                let _ = sirius_shell::recover_manually(&recovery);
-                                post(owner as HWND, WM_HOTKEY, 1, 0);
+                                let result = sirius_shell::desktop_icon_shortcut(&recovery);
+                                sink.icon_shortcut(result);
                             } else {
                                 TranslateMessage(&msg);
                                 DispatchMessageW(&msg);
@@ -77,6 +74,12 @@ impl Drop for RestoreKey {
     }
 }
 impl Sink {
+    pub(super) fn icon_shortcut(&self, result: Result<sirius_shell::IconShortcut, String>) {
+        self.send(Reply::Finished(Box::new(move |app| {
+            app.icon_shortcut(result)
+        })));
+    }
+
     fn shell_job(&self, name: &str, job: impl FnOnce() -> Result<(), String> + Send + 'static) {
         let sink = self.clone();
         let worker = thread::Builder::new()
@@ -107,6 +110,7 @@ impl Sink {
     /// Non-file-row commands open a mapped folder or reveal a location.
     /// A replacement file at the folder's former path must never execute.
     pub fn launch(&self, path: PathBuf, reveal: bool) {
+        self.send(Reply::Finished(Box::new(App::yield_to_apps)));
         self.shell_job("shell-open", move || {
             if !reveal && !path.is_dir() {
                 return Err(sirius_i18n::t("映射目录已移走或不再是文件夹。").into());
@@ -116,6 +120,9 @@ impl Sink {
     }
 
     pub fn launch_item(&self, item: Arc<Entry>, reveal: bool) {
+        // Reusing an existing window may produce neither a show nor a
+        // foreground event. End an explicit recall on launch as well.
+        self.send(Reply::Finished(Box::new(App::yield_to_apps)));
         self.shell_job("shell-item", move || {
             let actual = item.verify().map_err(|e| e.to_string())?;
             launch_path(&actual.path, reveal)

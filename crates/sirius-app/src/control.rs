@@ -1,4 +1,4 @@
-//! Session-scoped access. Tokens, local paths and approvals stay out of the
+//! Local access. Tokens, local paths and approvals stay out of the
 //! workspace, undo, snapshots, request receipts and logs.
 use super::*;
 use dispatch::{Command, read, resource};
@@ -103,6 +103,8 @@ pub struct Control {
     generation: u64,
     // The index can change without any workspace revision being committed.
     item_epoch: u64,
+    // A temporarily unavailable listener must not erase the user's opt-in.
+    opted_in: bool,
     widgets: bool,
     layout: bool,
     file_moves: bool,
@@ -145,6 +147,7 @@ impl Control {
     }
     pub fn stop(&mut self) {
         self.disconnect();
+        self.opted_in = false;
         self.widgets = false;
         self.layout = false;
         self.file_moves = false;

@@ -18,7 +18,8 @@ fn valid_action_id(id: &str) -> bool {
 mod snapshots;
 mod templates;
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Action {
     path: PathBuf,
     parent: Grant,
@@ -26,7 +27,21 @@ pub(super) struct Action {
     project: Option<Grant>,
 }
 impl Action {
-    fn register(path: PathBuf, folder: Option<PathBuf>) -> Result<Self, String> {
+    // Check the record without reopening or re-authorizing a possibly
+    // replaced tool. run() pins the original directories and checks its hash.
+    pub(super) fn valid_record(&self, id: &str) -> bool {
+        valid_action_id(id)
+            && self.path.is_absolute()
+            && self.path.parent() == Some(self.parent.path())
+            && self
+                .path
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
+            && self.fingerprint.len() == 64
+            && self.fingerprint.bytes().all(|c| c.is_ascii_hexdigit())
+            && self.project.as_ref().is_none_or(|g| g.path().is_absolute())
+    }
+    pub(super) fn register(path: PathBuf, folder: Option<PathBuf>) -> Result<Self, String> {
         let parent = Grant::authorize(path.parent().ok_or(tr("请选择本机应用"))?)?;
         let (fingerprint, _) = Self::locked_executable(&path)?;
         let project = folder.as_deref().map(Grant::authorize).transpose()?;
@@ -181,7 +196,7 @@ impl App {
         let m = Menu::new();
         m.item(
             1,
-            tr("L0　允许 CLI / MCP 本机接入（记住开关）"),
+            tr("L0　允许 CLI / MCP 本机接入（记住 L0–L4 选择）"),
             !self.diagnostic,
             connected,
         );
@@ -262,7 +277,7 @@ impl App {
         templates.item(14, tr("清除当前工作流…"), bound, false);
         m.sub(tr("工作流模板"), templates);
         m.line();
-        m.add(10, tr("关闭接入并撤销所有本次授权"));
+        m.add(10, tr("关闭接入并撤销所有授权"));
         let n = m.show(self.owner);
         if n == 0 {
             return;
@@ -285,14 +300,19 @@ impl App {
             2 => {
                 win::details(tr("SIRIUS_TOKEN · 关闭连接后失效"), &c.token, false);
             }
-            3 => self.control.widgets = !c.widgets,
+            3 => {
+                self.control.widgets = !c.widgets;
+                self.save_access();
+            }
             4 => {
                 self.control.layout = !c.layout;
                 self.control.invalidate_items();
+                self.save_access();
             }
             5 => {
                 self.control.file_moves = !c.file_moves;
                 self.control.previews.clear();
+                self.save_access();
             }
             6 => {
                 if let Some(dir) = pick(true) {
@@ -300,7 +320,7 @@ impl App {
                         return error(tr("最多授权 64 个目录"));
                     }
                     if !confirm(&tf!(
-                        "允许在下列目录内预览文件移动？文件名可由已开启 L3 的客户端查询，每次实际移动仍需本地确认。\n\n{}",
+                        "允许在下列目录内预览文件移动并记住此授权？已开启 L3 的客户端可查询文件名，每次实际移动仍需本地确认。\n\n{}",
                         dir.display()
                     )) {
                         return;
@@ -315,8 +335,12 @@ impl App {
                                         if app.control.grants.len() >= 64 {
                                             return error(tr("最多授权 64 个目录"));
                                         }
-                                        app.control.next += 1;
+                                        let Some(next) = app.control.next.checked_add(1) else {
+                                            return error(tr("最多授权 64 个目录"));
+                                        };
+                                        app.control.next = next;
                                         app.control.grants.insert(app.control.next, grant);
+                                        app.save_access();
                                     }
                                     Err(e) => error(&e),
                                 }
@@ -371,10 +395,12 @@ impl App {
             100..=163 => {
                 self.control.grants.remove(&grants[n - 100]);
                 self.control.previews.clear();
+                self.save_access();
             }
             200..=263 => {
                 let id = &ids[n - 200];
                 self.control.forget_action(id);
+                self.save_access();
             }
             300..=364 | 400..=464 => {
                 let key = (self.state().spaces.id, n >= 400);
@@ -393,7 +419,7 @@ impl App {
         if self.diagnostic
             || self.control.in_flight()
             || !confirm(tr(
-                "检查已完成的移动记录并修复当前配置和撤销历史中的固定引用？仅核对本次授权的目录、文件路径和身份。不会再次移动或修改文件。",
+                "检查已完成的移动记录并修复当前配置和撤销历史中的固定引用？仅核对本机授权的目录、文件路径和身份。不会再次移动或修改文件。",
             ))
         {
             return;
@@ -453,11 +479,12 @@ impl App {
                     Ok(v) => v,
                     Err(e) => return error(&e),
                 };
-                let text = tf!("在本次会话授权动作「{id}」？已连接的客户端和卡片可以请求启动，执行前会再次确认。\n\n{}",
+                let text = tf!("在本机记住动作「{id}」？已连接的客户端和卡片可以请求启动，执行前会再次确认。\n\n{}",
                     action.label()
                 );
                 if confirm(&text) {
                     app.control.actions.insert(id, action);
+                    app.save_access();
                 }
             },
         );

@@ -620,7 +620,15 @@ fn interrupts(app: &mut App, hardware: bool) -> Result<(), String> {
             app.panels[&id].dpi == 144 && app.drag.is_some(),
             "共享面板未进入跨屏预览",
         )?;
-        app.event(Event(app.owner, WM_HOTKEY, key, 0));
+        if key == 1 {
+            // Ctrl+Alt+R is registered on the Shell thread. Deliver its
+            // completion through the same queue without touching Explorer.
+            app.sink
+                .icon_shortcut(Ok(sirius_shell::IconShortcut::Shown));
+            app.event(Event(app.owner, WAKE, 0, 0));
+        } else {
+            app.event(Event(app.owner, WM_HOTKEY, key, 0));
+        }
         check(app.drag.is_none(), "快捷键没有终止几何拖动")?;
         app.input(id, WM_LBUTTONUP, 0, grip);
         app.frame();

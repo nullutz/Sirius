@@ -22,7 +22,7 @@ Les trois éditions utilisent les mêmes données dans `%LOCALAPPDATA%\SiriusWor
 
 Sirius analyse les dossiers Bureau personnel et public, y compris les emplacements redirigés. Par défaut, il tente de prendre en charge le bureau. Avant de masquer les icônes Windows, il attend la fin de l’analyse et vérifie que les panneaux sont visibles et que l’icône de notification, le raccourci et l’utilitaire de restauration sont prêts. Les panneaux affichent les fichiers et les dossiers. Pendant la prise en charge, Windows masque également les icônes système comme la Corbeille.
 
-1. Faites un clic droit sur l’icône Sirius dans la zone de notification et ouvrez les **Paramètres**. Vérifiez l’état de la prise en charge dans **Préférences et système**. Désactivez **Prendre en charge le bureau au démarrage** pour conserver les icônes Windows à côté des panneaux. **Prendre en charge maintenant** active la prise en charge pour la session en cours.
+1. Faites un clic droit sur l’icône Sirius dans la zone de notification et ouvrez les **Paramètres**. Vérifiez l’état de la prise en charge dans **Préférences et système**. Désactivez **Gestion auto** pour conserver les icônes Windows à côté des panneaux. **Gérer maintenant…** active la prise en charge pour la session en cours.
 2. Choisissez **… → Nouveau groupe**. Cliquez sur son titre, saisissez un nom et appuyez sur **Entrée**. Faites glisser une icône dans le nouveau groupe. Le fichier reste dans son dossier d’origine.
 3. Cliquez sur l’icône de notification pour masquer ou afficher les panneaux. Faites un clic droit pour ouvrir les paramètres, changer d’espace de travail ou quitter Sirius.
 
@@ -36,13 +36,15 @@ Si les deux jeux d’icônes restent visibles, vérifiez l’état dans **Préf�
 | **Ctrl + Alt + W** | Ouvrir le menu des espaces de travail. |
 | **Ctrl + Alt + Flèche droite** | Passer à l’espace suivant. |
 | **Ctrl + Alt + F** | Chercher dans tous les espaces. |
-| **Ctrl + Alt + R** | Rétablir la visibilité des icônes Windows et désactiver la prise en charge automatique. |
+| **Ctrl + Alt + R** | Afficher ou masquer les icônes du bureau Windows sans modifier la visibilité des panneaux ni les réglages de démarrage. |
 
 Si un raccourci est indisponible, utilisez le menu de la zone de notification. Dans **Paramètres → Préférences et système**, activez **Lancer à l’ouverture de session** pour démarrer Sirius automatiquement. L’option **Menu contextuel du bureau** ajoute ou supprime les commandes du bureau. En mode classique, faites un clic droit sur le fond du bureau et sélectionnez **Afficher plus d’options**.
 
 ## Restaurer les icônes du bureau Windows
 
-Le raccourci **Ctrl + Alt + R** et la commande **Restaurer les icônes Windows et désactiver la prise en charge automatique** du menu de notification rétablissent la visibilité des icônes telle qu’elle était avant la prise en charge. Si les icônes étaient déjà masquées, elles le restent. Quitter normalement Sirius rétablit la visibilité sans modifier la préférence de démarrage.
+Si Sirius a masqué les icônes Windows, appuyez sur **Ctrl + Alt + R** pour les afficher. Appuyez de nouveau pour les masquer. Tous les éléments du bureau doivent alors être accessibles dans les panneaux visibles et les outils de restauration doivent être disponibles.
+
+Dans le menu de la zone de notification, choisissez **Restaurer les icônes Windows et désactiver la prise en charge automatique** pour rétablir la visibilité initiale des icônes. Les icônes déjà masquées le restent. Quitter normalement Sirius rétablit la visibilité initiale et conserve votre préférence de démarrage.
 
 Si la fenêtre principale ou l’icône de notification ne répond plus, sélectionnez **Restaurer les icônes du bureau Windows** dans le menu Démarrer ou exécutez cette commande dans PowerShell depuis le dossier du programme.
 

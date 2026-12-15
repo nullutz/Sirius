@@ -297,7 +297,7 @@ mod tests {
             let request = thread::spawn(move || observed.set(true, &transaction, wait));
             entered.recv_timeout(wait).unwrap();
             match interruption {
-                "restore" => cancel_takeover(root),
+                "restore" => assert!(cancel_takeover(root)),
                 "exit" => unsafe { SetEvent(guard).unwrap() },
                 _ => set_auto(root, false).unwrap(),
             }

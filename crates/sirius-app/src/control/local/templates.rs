@@ -181,7 +181,7 @@ impl App {
                 continue;
             }
             if ids.is_empty() {
-                return error(tr("请先在「L4　已授权动作」注册本次会话要使用的动作。"));
+                return error(tr("请先在「L4　已授权动作」注册要使用的动作。"));
             }
             let menu = Menu::new();
             menu.item(

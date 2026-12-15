@@ -22,7 +22,7 @@ All three use the same data under `%LOCALAPPDATA%\SiriusWorkspace`. Switching ed
 
 Sirius scans the personal and public Desktop folders, including redirected locations. By default it tries to take over the desktop. It waits for the scan, visible panels, system tray, recovery shortcut and recovery helper before hiding Windows icons. Panels show files and folders. Windows also hides shell icons such as the Recycle Bin during takeover.
 
-1. Right-click the Sirius tray icon to open **Settings**. In **Preferences and system**, check the takeover status. Turn off **Take over at startup** to keep Windows icons alongside the panels. **Take over now** starts takeover for this session.
+1. Right-click the Sirius tray icon to open **Settings**. In **Preferences and system**, check the takeover status. Turn off **Auto takeover** to keep Windows icons alongside the panels. **Take over now…** starts takeover for this session.
 2. Choose **… → New group**. Click its title, enter a name and press **Enter**. Drag an icon into the new group. The file stays in its original folder.
 3. Click the tray icon to hide or show the panels. Right-click it to open settings, switch workspaces or quit.
 
@@ -36,13 +36,15 @@ If both sets of icons remain visible, check the status in **Preferences and syst
 | **Ctrl + Alt + W** | Open the workspace menu. |
 | **Ctrl + Alt + Right Arrow** | Switch to the next workspace. |
 | **Ctrl + Alt + F** | Search across workspaces. |
-| **Ctrl + Alt + R** | Restore Windows icon visibility and turn off automatic takeover. |
+| **Ctrl + Alt + R** | Show or hide Windows desktop icons without changing panel visibility or startup settings. |
 
 Use the tray menu if a shortcut is unavailable. In **Settings → Preferences and system**, enable **Start at sign-in** to launch Sirius automatically. Use **Desktop context menu** to add or remove the desktop commands. In classic mode, right-click the desktop background and choose **Show more options**.
 
 ## Restore Windows desktop icons
 
-**Ctrl + Alt + R** and the tray command **Restore Windows icons and disable automatic takeover** restore the visibility Windows had before takeover. If icons were already hidden, they stay hidden. Quitting normally restores visibility but keeps the startup preference.
+If Sirius has hidden your icons, press **Ctrl + Alt + R** to show them. Press it again to hide them once all desktop items are available in visible panels and the recovery tools are ready.
+
+To turn off automatic takeover, choose **Restore Windows icons and disable automatic takeover** from the tray menu. This restores the previous visibility, so icons that were already hidden stay hidden. Quitting normally restores the previous visibility and keeps your startup preference.
 
 If the main window or tray stops responding, use **Restore Windows desktop icons** in the Start menu or run this command in PowerShell from the program folder.
 

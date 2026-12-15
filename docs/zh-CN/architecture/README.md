@@ -55,7 +55,9 @@ flowchart TB
 
 ## 本机控制
 
-主程序中的[控制请求处理逻辑](../../../crates/sirius-app/src/control.rs)负责检查会话权限。外部接入默认关闭，重启后仅保留 L0 接入开关。同一 Windows 登录会话中的其他程序也可能使用已开放的权限。[卡片按钮](../../../crates/sirius-render/src/widget.rs)引用动作 ID，由主程序在本机已授权的动作列表中查找。
+主程序中的[控制请求处理逻辑](../../../crates/sirius-app/src/control.rs)会逐次检查请求权限。本机接入默认关闭。同一 Windows 登录会话中的其他程序也可能使用已开放的权限。[卡片按钮](../../../crates/sirius-render/src/widget.rs)引用动作 ID，由主程序在本机已授权的动作列表中查找。
+
+[本机接入设置](../../../crates/sirius-app/src/control/access.rs)与工作空间快照和撤销历史分开保存，包括 L0 开关、相互独立的 L1 至 L3 开关、目录授权和 L4 动作注册。再次使用授权时，目录身份或可执行文件指纹必须与原记录匹配。接入令牌、事件绑定和确认结果仅在本次运行期间有效。每次移动文件或启动应用仍需本机确认。
 
 写入工作空间的请求携带 `expected_revision` 和 `operation_id`。回执仍在时，相同请求可以取回原结果，同一 ID 用于不同请求会被拒绝。文件可能在两次工作空间编辑之间发生变化，因此[图标操作](../../../crates/sirius-app/src/control/items.rs)还会核对索引版本。写入请求在存储线程确认后才返回成功。客户端超时时，请求可能已经交给主程序处理，重试前应先核对修订号和操作历史。详见 [CLI 与 MCP](../cli-mcp.md)。
 

@@ -6,7 +6,7 @@
 
 Beginne mit [Installation und erstem Start](guide.md). Sirius übernimmt die Windows-Anzeigesprache und verwendet sonst Englisch. Unter **Einstellungen → Präferenzen und System → Sprache** stehen acht Sprachen zur Auswahl.
 
-**Du möchtest die Windows-Desktopsymbole wieder sehen?** Drücke **Strg + Alt + R**. Reagiert die Anwendung nicht, folge der [Anleitung zur Wiederherstellung](guide.md#windows-desktopsymbole-wiederherstellen).
+Mit **Strg + Alt + R** blendest du die Windows-Desktopsymbole ein oder aus. Reagiert die Anwendung nicht, folge der [Anleitung zur Wiederherstellung](guide.md#windows-desktopsymbole-wiederherstellen).
 
 ## Den Desktop organisieren
 

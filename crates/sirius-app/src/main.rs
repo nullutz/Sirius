@@ -57,6 +57,7 @@ struct App {
     desktop_click: Option<desktop_click::DesktopClick>,
     hidden: bool,
     recall: bool,
+    layer: desktop_return::Layer,
     topo: Topology,
     // GDI work areas during a failed hardware query. These may rescue
     // inaccessible windows, but must never select a saved layout profile.
@@ -250,7 +251,9 @@ impl App {
     fn sync_panels(&mut self, restore_visible: bool) {
         if self.hidden {
             self.context_press = None;
+            self.layer = desktop_return::Layer::Desktop;
         }
+        let desktop = std::cell::OnceCell::new();
         let s = self.session.live.clone();
         self.panels.retain(|id, _| s.panel(*id).is_some());
         for (ordinal, cfg) in s.panels.iter().enumerate() {
@@ -323,6 +326,16 @@ impl App {
             }
             let failed = canvas.failed;
             let reveal = show && (!canvas.shown || restore_visible || failed);
+            // reveal() preserves Z order. Position new panels while still
+            // hidden, before a slow first frame can flash over another app.
+            if show
+                && (!canvas.shown || failed)
+                && !self.diagnostic
+                && self.layer != desktop_return::Layer::Raised
+                && let Some(root) = *desktop.get_or_init(desktop_return::desktop_for_ordering)
+            {
+                desktop_return::place_above_desktop(canvas.h, root);
+            }
             canvas.update(cfg, &s, rect, show, dpi);
             if let Some(form) = &self.settings {
                 form.apply_preview(&mut canvas.cfg);
@@ -335,6 +348,9 @@ impl App {
                     "初始化面板失败，请在设置中重试或切换为软件绘制。\n{e}"
                 ));
             }
+        }
+        if restore_visible && self.layer != desktop_return::Layer::Raised {
+            self.yield_to_apps();
         }
         if self.takeover.is_some() && !self.hidden && !self.covered() {
             self.restore();
@@ -774,11 +790,8 @@ impl App {
                     self.cancel_drag();
                     self.next_workspace();
                 }
-                WM_HOTKEY if w == 1 => {
-                    self.cancel_drag();
-                    self.manual_restore();
-                }
                 WM_HOTKEY if w == 2 => self.command(1),
+                LOWER_PANELS => self.yield_to_apps(),
                 DESKTOP_RETURN if !self.hidden && !self.diagnostic => {
                     // Shell animations can change Z order again after activation.
                     timer(self.owner, TIMER_RETURN, 45);
@@ -806,7 +819,7 @@ impl App {
                 _ => {}
             }
         } else if self.search.as_ref().is_some_and(|s| s.form.h == h) {
-            self.search_event(m, w);
+            self.search_event(m, w, l);
         } else if self.settings.as_ref().is_some_and(|s| s.h == h) {
             match m {
                 WM_COMMAND | WM_HSCROLL => self.setting_event(m, w, l),
@@ -820,6 +833,8 @@ impl App {
             .find_map(|(&id, p)| (p.h == h).then_some(id))
         {
             match m {
+                LOWER_PANELS if self.layer != desktop_return::Layer::Raised => self.yield_to_apps(),
+                LOWER_PANELS => {}
                 WM_PAINT => self.paint_panel(id),
                 WHEEL_PAINT if self.panels[&id].wheel_ready() => {
                     // Native button input can be behind posted messages. Let
@@ -1113,7 +1128,7 @@ fn start() -> Result<(), String> {
     let token = owner as isize;
     let icons = Icons::start(move || post(token as _, ICONS, 0, 0));
     let writer = Writer::new(store, sink.clone());
-    let restore_key = safety::RestoreKey::start(owner, root.join("recovery"));
+    let restore_key = safety::RestoreKey::start(sink.clone(), root.join("recovery"));
     let toggle_key = unsafe {
         RegisterHotKey(
             owner,
@@ -1145,6 +1160,7 @@ fn start() -> Result<(), String> {
         desktop_click: None,
         hidden: false,
         recall: false,
+        layer: Default::default(),
         topo,
         protected_views: None,
         guard,

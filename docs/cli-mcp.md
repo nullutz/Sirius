@@ -10,7 +10,9 @@ Use `sirius-cli.exe` for scripts or `sirius-mcp.exe` to connect a Model Context 
 
 Start `sirius-app.exe`. In Settings, turn on **CLI / MCP** and confirm. You can also open **Control and automation** from the tray and enable L0.
 
-**Other programs in your Windows sign-in session may use the permissions you grant.** Local access is off by default. Sirius remembers only the L0 switch across restarts. Choose additional permissions separately in the tray menu.
+**Other programs in your Windows sign-in session may use the permissions you grant.** Local access is off by default. Under **Control and automation**, choose L1, L2 and L3 separately. Enabling one grants no other permissions.
+
+Sirius saves the L0 switch, your choices for L1–L3, authorized folders and registered L4 actions on this computer. It remembers individual revocations too. If you upgrade from a version that saved only L0, only that setting carries over. Each session gets a new access token.
 
 | Access | What a client can do |
 | --- | --- |
@@ -20,7 +22,7 @@ Start `sirius-app.exe`. In Settings, turn on **CLI / MCP** and confirm. You can 
 | L3 | Preview and request physical file moves between authorized directories. Previews can reveal file names. Each move needs local confirmation. |
 | L4 | Request a locally registered application or project launcher by ID. Each launch needs local confirmation. |
 
-To disconnect, turn off L0 or select **Disconnect and revoke all session permissions**. This clears the remembered switch, invalidates the session token and removes grants, registered actions and workflow bindings. Wait for any operation in progress to finish first.
+Wait for any operation in progress to finish. Turning off L0 or choosing **Disconnect and revoke all permissions** clears all saved permissions, folder grants and action registrations. It also invalidates the current token and removes workflow bindings.
 
 ## Use the CLI
 

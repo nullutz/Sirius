@@ -1,6 +1,5 @@
-//! Compatibility mode: Show Desktop can minimize a tool window or move the
-//! Shell in front of it. Observe Shell activation, never a keyboard shortcut.
-//! Only change Sirius windows and only while that desktop remains foreground.
+//! Keep panels below ordinary applications. Only an active Shell desktop
+//! may restore hidden/minimized panels or bring them forward after Win+D.
 use super::*;
 use crate::desktop_click::{class_is, pid};
 use std::cell::Cell;
@@ -11,29 +10,36 @@ thread_local! {
     static BROKER: Cell<HWND> = const { Cell::new(NONE) };
 }
 
-pub(super) struct Watch(HWINEVENTHOOK);
+pub(super) struct Watch {
+    foreground: HWINEVENTHOOK,
+    shown: HWINEVENTHOOK,
+}
 
 impl Watch {
     pub(super) fn start(owner: HWND) -> Option<Self> {
         if owner.is_null() || !BROKER.get().is_null() {
             return None;
         }
-        let hook = unsafe {
+        let hook = |event| unsafe {
             SetWinEventHook(
-                EVENT_SYSTEM_FOREGROUND,
-                EVENT_SYSTEM_FOREGROUND,
+                event,
+                event,
                 NONE,
-                Some(foreground),
+                Some(window_event),
                 0,
                 0,
                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
             )
         };
-        if hook.is_null() {
+        let foreground = hook(EVENT_SYSTEM_FOREGROUND);
+        if foreground.is_null() {
             return None;
         }
+        // A background launch may show a window without ever activating it.
+        // Keep foreground recovery working even if this optional hook fails.
+        let shown = hook(EVENT_OBJECT_SHOW);
         BROKER.set(owner);
-        Some(Self(hook))
+        Some(Self { foreground, shown })
     }
 }
 
@@ -41,35 +47,70 @@ impl Drop for Watch {
     fn drop(&mut self) {
         BROKER.set(NONE);
         unsafe {
-            UnhookWinEvent(self.0);
+            UnhookWinEvent(self.foreground);
+            if !self.shown.is_null() {
+                UnhookWinEvent(self.shown);
+            }
         }
     }
 }
 
 // Out-of-context callbacks run on the registering thread, including while
 // an OLE or Shell modal loop is pumping. Never borrow the application here.
-unsafe extern "system" fn foreground(
+unsafe extern "system" fn window_event(
     _: HWINEVENTHOOK,
-    _: u32,
+    event: u32,
     h: HWND,
-    _: i32,
-    _: i32,
+    object: i32,
+    child: i32,
     _: u32,
     _: u32,
 ) {
     let owner = BROKER.get();
-    // The Shell may still be rebuilding its window tree. Validate the
-    // foreground and desktop branch again when each timer fires.
-    if !owner.is_null() && !h.is_null() {
-        let shell = unsafe { GetShellWindow() };
-        if !shell.is_null() && (h == shell || (class_is(h, "WorkerW") && pid(h) == pid(shell))) {
+    if owner.is_null()
+        || h.is_null()
+        || object != OBJID_WINDOW
+        || child != CHILDID_SELF as i32
+        || unsafe { GetAncestor(h, GA_ROOT) } != h
+    {
+        return;
+    }
+    let shell = unsafe { GetShellWindow() };
+    if !shell.is_null() && (h == shell || (class_is(h, "WorkerW") && pid(h) == pid(shell))) {
+        // Validate the Shell branch again when each recovery timer fires.
+        if event == EVENT_SYSTEM_FOREGROUND {
             post(owner, DESKTOP_RETURN, 0, 0);
         }
+    } else if ordinary_window(h) {
+        post(owner, LOWER_PANELS, 0, 0);
+    }
+}
+
+fn ordinary_window(h: HWND) -> bool {
+    unsafe {
+        IsWindowVisible(h) != 0
+            && IsIconic(h) == 0
+            && GetWindowLongW(h, GWL_EXSTYLE) as u32 & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST) == 0
     }
 }
 
 fn active_desktop() -> Option<HWND> {
     unsafe { desktop_root(GetShellWindow(), GetForegroundWindow()) }
+}
+
+pub(super) fn desktop_for_ordering() -> Option<HWND> {
+    // The icon view can belong to a WorkerW above Progman. Using Progman
+    // unconditionally could put the panels behind the visible desktop.
+    let view = sirius_platform::probe_host().def_view as HWND;
+    unsafe {
+        let shell = GetShellWindow();
+        let root = if view.is_null() {
+            shell
+        } else {
+            GetAncestor(view, GA_ROOT)
+        };
+        desktop_root(shell, root)
+    }
 }
 
 pub(super) fn is_desktop_background(h: HWND) -> bool {
@@ -144,7 +185,97 @@ fn needs_restore(p: &Canvas) -> bool {
     }
 }
 
+fn place_after(panel: HWND, after: HWND) {
+    let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_NOSIZE;
+    unsafe {
+        SetWindowPos(panel, after, 0, 0, 0, 0, flags);
+        // A foreign insert-after window can become topmost mid-operation.
+        if GetWindowLongW(panel, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 {
+            SetWindowPos(panel, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+        }
+    }
+}
+
+pub(super) fn place_above_desktop(panel: HWND, root: HWND) {
+    let prev = unsafe { GetWindow(root, GW_HWNDPREV) };
+    if prev == panel {
+        return;
+    }
+    let after = if prev.is_null()
+        || unsafe { GetWindowLongW(prev, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0
+    {
+        HWND_TOP
+    } else {
+        prev
+    };
+    place_after(panel, after);
+}
+
+#[derive(Default, PartialEq)]
+pub(super) enum Layer {
+    #[default]
+    Desktop,
+    // Deliberate recall lasts until an application opens or takes focus.
+    Raised,
+    Pending,
+}
+
 impl App {
+    pub(super) fn yield_to_apps(&mut self) {
+        if self.drag.is_some() {
+            self.layer = Layer::Pending;
+            return;
+        }
+        self.layer = Layer::Desktop;
+        if !self.diagnostic
+            && self.running
+            && !self.hidden
+            && let Some(root) = desktop_for_ordering()
+        {
+            self.lower_above(root);
+        }
+    }
+
+    // Walk upwards from the desktop. Panels already below the lowest app
+    // need no work. Never raise a panel from behind the Shell here.
+    fn lower_above(&self, root: HWND) {
+        let mut panels: std::collections::HashSet<_> = self
+            .panels
+            .values()
+            .filter(|p| {
+                p.shown && !p.failed && unsafe { IsWindowVisible(p.h) != 0 && IsIconic(p.h) == 0 }
+            })
+            .map(|p| p.h)
+            .collect();
+        let mut next = root;
+        let mut after = NONE;
+        let mut order = Vec::new();
+        for _ in 0..2048 {
+            if panels.is_empty() {
+                break;
+            }
+            next = unsafe { GetWindow(next, GW_HWNDPREV) };
+            if next.is_null() || next == root {
+                break;
+            }
+            if panels.remove(&next) {
+                if !after.is_null() {
+                    order.push(next);
+                }
+            } else if after.is_null() && ordinary_window(next) {
+                after = next;
+            }
+        }
+        // Insert bottom to top after the same window to preserve the order
+        // of overlapping panels. Never use a topmost insert-after handle.
+        for h in order {
+            if !ordinary_window(after) {
+                return;
+            }
+            place_after(h, after);
+        }
+    }
+
     pub(super) fn desktop_returned(&mut self) {
         if !self.diagnostic {
             self.repair_desktop(active_desktop);
@@ -182,26 +313,10 @@ impl App {
             if active() != Some(root) {
                 return;
             }
-            unsafe {
-                // Insert directly above the desktop, under ordinary apps.
-                // A topmost insert-after handle could promote our window.
-                let prev = GetWindow(root, GW_HWNDPREV);
-                if prev == p.h {
-                    continue;
-                }
-                let after = if prev.is_null()
-                    || GetWindowLongW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0
-                {
-                    HWND_TOP
-                } else {
-                    prev
-                };
-                let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_NOSIZE;
-                SetWindowPos(p.h, after, 0, 0, 0, 0, flags);
-                if GetWindowLongW(p.h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 {
-                    SetWindowPos(p.h, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
-                }
-            }
+            place_above_desktop(p.h, root);
+        }
+        if self.layer != Layer::Raised && active() == Some(root) {
+            self.lower_above(root);
         }
     }
 }

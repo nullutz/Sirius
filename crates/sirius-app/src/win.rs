@@ -27,6 +27,7 @@ pub const ICONS: u32 = WM_APP + 4;
 pub const DESKTOP_RETURN: u32 = WM_APP + 6;
 pub const FORWARD: u32 = WM_APP + 7;
 pub const WHEEL_PAINT: u32 = WM_APP + 8;
+pub const LOWER_PANELS: u32 = WM_APP + 9;
 pub const OWNER: *const u16 = w!("SiriusWorkspace.Broker.v1");
 pub const PANEL: *const u16 = w!("SiriusWorkspace.Panel.v1");
 pub const DRAG_IMAGE: *const u16 = w!("SiriusWorkspace.DragImage.v1");
@@ -156,6 +157,12 @@ fn pending_display_change_observes_only_deferred_environment_events_on_this_thre
 pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) -> LRESULT {
     unsafe {
         match m {
+            WM_ACTIVATE if w as u16 == WA_CLICKACTIVE as u16 => {
+                // Let Windows assign keyboard focus normally. Undo any
+                // implicit raise only after the click has been dispatched.
+                post(h, LOWER_PANELS, 0, 0);
+                return DefWindowProcW(h, m, w, l);
+            }
             WM_PAINT if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 => {
                 ValidateRect(h, null());
             }
@@ -190,6 +197,7 @@ pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) ->
             | WHEEL_PAINT
             | ICONS
             | DESKTOP_RETURN
+            | LOWER_PANELS
             | FORWARD
             | WAKE
             | 0xC000..=0xFFFF => {}

@@ -22,7 +22,7 @@ Las tres variantes utilizan los datos de `%LOCALAPPDATA%\SiriusWorkspace`. Al ca
 
 Sirius examina las carpetas del escritorio personal y público, incluidas las que Windows haya redirigido. De forma predeterminada intenta gestionar los iconos del escritorio. Antes de ocultar los iconos de Windows, espera a que finalice el análisis, los paneles estén visibles y estén disponibles el icono del área de notificación, el atajo de recuperación y el programa auxiliar de recuperación. Los paneles muestran archivos y carpetas. Windows también oculta iconos del sistema, como la Papelera de reciclaje.
 
-1. Haz clic con el botón derecho en el icono de Sirius del área de notificación y abre **Configuración → Preferencias y sistema**. Comprueba el estado de la gestión de los iconos. Desactiva **Gestionar al iniciar** si quieres mantener los iconos de Windows junto a los paneles. **Gestionar ahora** activa la gestión solo durante esta sesión.
+1. Haz clic con el botón derecho en el icono de Sirius del área de notificación y abre **Configuración → Preferencias y sistema**. Comprueba el estado de la gestión de los iconos. Desactiva **Gestión auto.** si quieres mantener los iconos de Windows junto a los paneles. **Gestionar ahora…** activa la gestión solo durante esta sesión.
 2. Selecciona **… → Nuevo grupo**. Haz clic en el título, escribe un nombre y pulsa **Intro**. Arrastra un icono al grupo nuevo. El archivo se queda en su carpeta original.
 3. Haz clic en el icono del área de notificación para mostrar u ocultar los paneles. Con el botón derecho puedes abrir la configuración, cambiar de espacio de trabajo o salir.
 
@@ -36,13 +36,15 @@ Si ves los iconos por duplicado, consulta el estado en **Preferencias y sistema*
 | **Ctrl + Alt + W** | Abrir el menú de espacios de trabajo. |
 | **Ctrl + Alt + Flecha derecha** | Pasar al siguiente espacio de trabajo. |
 | **Ctrl + Alt + F** | Buscar en todos los espacios de trabajo. |
-| **Ctrl + Alt + R** | Restaurar la visibilidad de los iconos de Windows y desactivar la gestión automática. |
+| **Ctrl + Alt + R** | Mostrar u ocultar los iconos del escritorio de Windows sin cambiar la visibilidad de los paneles ni la configuración de inicio. |
 
 Si un atajo no está disponible, usa el menú del área de notificación. En **Configuración → Preferencias y sistema**, activa **Abrir al iniciar sesión** para que Sirius se ejecute al entrar en Windows. **Menú contextual del escritorio** permite añadir o quitar los comandos de Sirius. En modo clásico, haz clic con el botón derecho en el fondo del escritorio y elige **Mostrar más opciones**.
 
 ## Restaurar los iconos del escritorio de Windows
 
-Con **Ctrl + Alt + R** o la opción **Restaurar los iconos de Windows y desactivar la gestión automática** del área de notificación recuperas la visibilidad original. Si los iconos ya estaban ocultos, seguirán ocultos. Al salir normalmente, Sirius restaura el estado anterior y conserva la preferencia de inicio.
+Si Sirius ha ocultado los iconos de Windows, pulsa **Ctrl + Alt + R** para mostrarlos. Vuelve a pulsar el atajo para ocultarlos. Para ello, todos los elementos del escritorio deben estar accesibles en los paneles visibles y las herramientas de recuperación deben estar disponibles.
+
+En el menú del área de notificación, elige **Restaurar los iconos de Windows y desactivar el control automático** para recuperar la visibilidad original. Los iconos que ya estaban ocultos seguirán ocultos. Al salir normalmente, Sirius restaura el estado anterior y conserva la preferencia de inicio.
 
 Si la ventana principal o el icono del área de notificación no responden, elige **Restaurar los iconos del escritorio de Windows** en el menú Inicio o ejecuta este comando en PowerShell desde la carpeta del programa.
 

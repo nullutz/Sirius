@@ -6,7 +6,7 @@
 
 Start with [installation and first launch](guide.md). Sirius follows the Windows display language and uses English if it is unsupported. Choose any of the eight languages in **Settings → Preferences and system → Language**.
 
-**Need the Windows desktop back?** Press **Ctrl + Alt + R**. If the app is unresponsive, follow the [recovery instructions](guide.md#restore-windows-desktop-icons).
+Press **Ctrl + Alt + R** to show or hide Windows desktop icons. If the app is unresponsive, follow the [recovery instructions](guide.md#restore-windows-desktop-icons).
 
 ## Organize your desktop
 

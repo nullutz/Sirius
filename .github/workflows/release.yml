@@ -144,7 +144,7 @@ jobs:
 
           These builds are unsigned and use the classic desktop menu.
 
-          Export a full snapshot before upgrading. Press **Ctrl + Alt + R** to restore Windows desktop icons and disable automatic takeover.
+          Export a full snapshot before upgrading. Press **Ctrl + Alt + R** to show or hide Windows desktop icons without changing your startup preference.
 
           [English]($docs/guide.md) · [简体中文]($docs/zh-CN/guide.md) · [繁體中文]($docs/zh-TW/guide.md) · [日本語]($docs/ja/guide.md) · [Français]($docs/fr/guide.md) · [Deutsch]($docs/de/guide.md) · [Español]($docs/es/guide.md) · [العربية]($docs/ar/guide.md)
           EOF

@@ -203,6 +203,7 @@ impl App {
     }
     fn recall_visible_panels(&mut self) {
         self.hidden = false;
+        self.layer = desktop_return::Layer::Raised;
         self.sync_panels(true);
         for panel in self.panels.values() {
             panel.raise_on_recall();
