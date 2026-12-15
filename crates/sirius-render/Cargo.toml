@@ -1,0 +1,31 @@
+[package]
+name = "sirius-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sirius-core.workspace = true
+serde.workspace = true
+taffy.workspace = true
+windows-numerics = "0.101.0"
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+serde_json.workspace = true
+windows = { workspace = true, features = [
+    "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_Memory",
+    "Win32_System_StationsAndDesktops", "Win32_Security", "Win32_UI_HiDpi",
+] }

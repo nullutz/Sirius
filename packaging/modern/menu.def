@@ -1,0 +1,4 @@
+LIBRARY SiriusMenu
+EXPORTS
+    DllCanUnloadNow PRIVATE
+    DllGetClassObject PRIVATE

@@ -1,0 +1,142 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - 'v*.*.*.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.deleted == false
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Match the tag to the four-part product version
+        run: |
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ($version -notmatch '^[0-9]+(\.[0-9]+){3}$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected tag v$version"
+          }
+          foreach ($file in 'README.md', 'README.zh-CN.md') {
+            if ((Get-Content $file -TotalCount 1) -cne "# Sirius Workspace $version") {
+              throw "Version mismatch in $file"
+            }
+          }
+          foreach ($file in 'crates/sirius-app/app.manifest', 'crates/sirius-setup/setup.manifest', 'packaging/modern/AppxManifest.xml') {
+            $manifest = [xml](Get-Content -Raw $file)
+            $field = $manifest.SelectSingleNode("//*[local-name()='assemblyIdentity']/@version | //*[local-name()='Identity']/@Version")
+            if ($field.Value -ne $version) { throw "Version mismatch in $file" }
+          }
+          "PRODUCT_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Build runtime executables with the pinned Rust toolchain
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup show active-toolchain
+          $workspace = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          foreach ($package in $workspace.packages) {
+            if ($package.version.Replace('+', '.') -ne $env:PRODUCT_VERSION) {
+              throw "Version mismatch in $($package.name)"
+            }
+          }
+          cargo build --release --locked -p sirius-app -p sirius-shell -p sirius-cli -p sirius-mcp
+
+      - name: Stage the portable files and embed them in the installer
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bin = "target/$env:CARGO_BUILD_TARGET/release"
+          $bundle = (New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/sirius-bundle").FullName
+          foreach ($name in 'sirius-app', 'sirius-shell', 'sirius-cli', 'sirius-mcp') {
+            Copy-Item -LiteralPath "$bin/$name.exe" -Destination $bundle
+          }
+
+          # The installer embeds README.md only. Resolve repository links and include the license.
+          $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_REF_NAME"
+          foreach ($file in 'README.md', 'README.zh-CN.md') {
+            $text = (Get-Content -Raw $file) -replace '\]\((?!https?://)([^)]+)\)', ("]($source/" + '$1)')
+            if ($file -eq 'README.md') { $text += "`n`n" + (Get-Content -Raw LICENSE) }
+            Set-Content -LiteralPath "$bundle/$file" -Value $text -Encoding utf8NoBOM
+          }
+          Copy-Item -LiteralPath LICENSE -Destination $bundle
+
+          $env:SIRIUS_BUNDLE = $bundle
+          cargo build --release --locked -p sirius-setup
+          foreach ($file in "$bundle/sirius-app.exe", "$bin/sirius-setup.exe") {
+            $info = (Get-Item -LiteralPath $file).VersionInfo
+            if ($info.ProductVersion -ne $env:PRODUCT_VERSION -or $info.FileVersion -ne $env:PRODUCT_VERSION) {
+              throw "Version mismatch in $file"
+            }
+          }
+
+          $dist = (New-Item -ItemType Directory -Path dist).FullName
+          $base = "Sirius-Workspace-$env:PRODUCT_VERSION-windows-x64"
+          Compress-Archive -Path "$bundle/*" -DestinationPath "$dist/$base-portable.zip"
+          Copy-Item -LiteralPath "$bin/sirius-setup.exe" -Destination "$dist/$base-setup.exe"
+          $sums = Get-Item -LiteralPath "$dist/$base-portable.zip", "$dist/$base-setup.exe" | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          [IO.File]::WriteAllText("$dist/SHA256SUMS.txt", ($sums -join "`n") + "`n")
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: dist
+
+      - name: Publish the Windows x64 release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          base="Sirius-Workspace-$version-windows-x64"
+          sha256sum --check SHA256SUMS.txt
+          docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs"
+          cat > "$RUNNER_TEMP/release.md" <<EOF
+          ## Windows 11 x64
+
+          - **Installer** — Run the setup EXE to install for your Windows account.
+          - **Portable** — Extract the complete ZIP and open **sirius-app.exe**.
+          - **Checksums** — SHA256SUMS.txt contains SHA-256 hashes for both downloads.
+
+          The interface is in Simplified Chinese. These builds are unsigned and use the classic desktop menu.
+
+          Export a full snapshot before upgrading. Press **Ctrl + Alt + R** to restore Windows desktop icons and disable automatic takeover.
+
+          [English guide]($docs/guide.md) · [Simplified Chinese guide]($docs/zh-CN/guide.md)
+          EOF
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Sirius Workspace $version" --notes-file "$RUNNER_TEMP/release.md" \
+            "$base-portable.zip" "$base-setup.exe" SHA256SUMS.txt

@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.5.0+20"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+
+[workspace.dependencies]
+windows = "0.101.0"
+windows-core = "0.101.0"
+taffy = "0.16.1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+sha2 = "0.11"
+regex = "1"
+tracing = "0.1"
+sirius-core = { path = "crates/sirius-core" }
+sirius-shell = { path = "crates/sirius-shell" }
+sirius-index = { path = "crates/sirius-index" }
+sirius-platform = { path = "crates/sirius-platform" }
+sirius-render = { path = "crates/sirius-render" }
+sirius-menu = { path = "crates/sirius-menu" }
+sirius-storage = { path = "crates/sirius-storage" }
+
+[profile.release]
+strip = "symbols"
+codegen-units = 8

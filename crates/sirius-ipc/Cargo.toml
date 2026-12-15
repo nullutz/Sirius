@@ -1,0 +1,22 @@
+[package]
+name = "sirius-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+getrandom = "0.4"
+hmac = "0.13"
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { version = "1", features = ["rt", "io-util", "time", "sync", "net", "macros"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Authorization",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile = "3"

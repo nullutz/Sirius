@@ -1,0 +1,56 @@
+# Build output, installer staging and local performance runs
+/target/
+/dist/
+/artifacts/
+/coverage/
+**/node_modules/
+*.pdb
+*.profraw
+*.profdata
+*.log
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+/.cargo/credentials
+/.cargo/credentials.toml
+/.cargo/config.local.toml
+*.pfx
+*.p12
+*.pem
+*.key
+*.jks
+*.snk
+*.pvk
+
+# App data and private local exports
+/SiriusWorkspace/
+/SiriusWorkspace-Backups/
+/workspaces/
+/snapshots/
+/history/
+/recovery/
+/moves/
+/logs/
+/cli-mcp.enabled
+/Sirius-Workflow-*.json
+/.local/
+
+# Local editors, assistants and Windows metadata
+*.user
+*.suo
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+/.vs/
+/.vscode/
+/.idea/
+/.codegraph/
+/.codex/
+/.claude/
+Thumbs.db
+Desktop.ini
+.DS_Store

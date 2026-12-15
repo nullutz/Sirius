@@ -1,0 +1,15 @@
+[package]
+name = "sirius-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sirius-ipc = { path = "../sirius-ipc" }
+sirius-mcp = { path = "../sirius-mcp" }
+
+[dev-dependencies]
+tempfile = "3"

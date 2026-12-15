@@ -1,0 +1,23 @@
+101 ICON "../../packaging/sirius.ico"
+1 24 "app.manifest"
+1 VERSIONINFO
+FILEVERSION 2,5,0,20
+PRODUCTVERSION 2,5,0,20
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904b0"
+  BEGIN
+   VALUE "FileDescription", "Sirius Workspace"
+   VALUE "FileVersion", "2.5.0.20"
+   VALUE "ProductName", "Sirius Workspace"
+   VALUE "ProductVersion", "2.5.0.20"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
