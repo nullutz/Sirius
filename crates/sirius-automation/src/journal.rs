@@ -7,7 +7,9 @@ use std::{
     io::{Read, Write},
     ptr,
 };
-use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
+use windows_sys::Win32::Security::Cryptography::{
+    BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+};
 
 pub(super) fn nonce() -> Result<String> {
     let mut data = [0u8; 16];
@@ -30,41 +32,9 @@ fn valid_id(s: &str) -> bool {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
-fn seal(mut bytes: Vec<u8>, encrypt: bool) -> Result<Vec<u8>> {
-    let blob = CRYPT_INTEGER_BLOB {
-        cbData: bytes.len() as u32,
-        pbData: bytes.as_mut_ptr(),
-    };
-    let mut out = CRYPT_INTEGER_BLOB::default();
-    unsafe {
-        let ok = if encrypt {
-            CryptProtectData(
-                &blob,
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut out,
-            )
-        } else {
-            CryptUnprotectData(
-                &blob,
-                ptr::null_mut(),
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut out,
-            )
-        };
-        if ok == 0 {
-            return Err(tr("文件事务日志保护或完整性校验失败").into());
-        }
-        let result = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_owned();
-        LocalFree(out.pbData.cast());
-        Ok(result)
-    }
+fn seal(bytes: Vec<u8>, encrypt: bool) -> Result<Vec<u8>> {
+    // Journal records have always used DPAPI without optional entropy.
+    dpapi::seal(bytes, encrypt, None).map_err(|_| tr("文件事务日志保护或完整性校验失败").into())
 }
 
 const MAX_RECORD: u64 = 32 * 1024 * 1024;

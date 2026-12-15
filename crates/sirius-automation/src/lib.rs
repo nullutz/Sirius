@@ -45,11 +45,13 @@ impl std::fmt::Debug for Relocation {
     }
 }
 
+mod dpapi;
 mod journal;
 mod native;
 mod repair;
 mod run;
 
+pub use dpapi::{protect_local_preferences, unprotect_local_preferences};
 pub use repair::completed_relocations;
 
 use native::{Directory, Identity, Mode, Stamp};
