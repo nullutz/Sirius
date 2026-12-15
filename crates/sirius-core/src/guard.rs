@@ -84,11 +84,10 @@ impl TopologyGuard {
         let sample = match result {
             Ok(t) if t.valid() => t,
             other => {
-                self.error = Some(
-                    other
-                        .err()
-                        .unwrap_or_else(|| "显示配置不完整，已暂停保存布局。".into()),
-                );
+                self.error =
+                    Some(other.err().unwrap_or_else(|| {
+                        sirius_i18n::t("显示配置不完整，已暂停保存布局。").into()
+                    }));
                 self.candidate = None;
                 self.due = Some(now + RETRY);
                 return None;

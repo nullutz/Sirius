@@ -1,4 +1,5 @@
 use super::*;
+use sirius_i18n::{t as tr, tf};
 use sirius_index::{Category, Rule, RuleKind, Rules};
 const COLORS: [u32; 7] = [
     0x5197ff, 0x35b6ae, 0x62bf74, 0xffad4a, 0xe67585, 0xaa90ec, 0x849bbb,
@@ -20,25 +21,25 @@ fn native_menu_selection(
     row: &Row,
 ) -> Result<sirius_shell::MenuSelection, &'static str> {
     if row.missing {
-        return Err("选区包含失效引用");
+        return Err(tr("选区包含失效引用"));
     }
     // A keyboard search can focus a file without selecting anything. For
     // actual selections even a single path could refer to two displayed
     // rows (a missing pin and the replacement at its old name).
     if p.selected.is_empty() {
-        return sirius_shell::MenuSelection::new(vec![row.entry.clone()]);
+        return sirius_shell::MenuSelection::new(vec![row.entry.clone()]).map_err(tr);
     }
     if !p.selected.contains(&row.entry.path) {
-        return Err("焦点项未选中，请重新选择");
+        return Err(tr("焦点项未选中，请重新选择"));
     }
     if p.selected.len() > sirius_shell::MenuSelection::LIMIT {
-        return Err("最多支持 128 项");
+        return Err(tr("最多支持 128 项"));
     }
     let entries = p.selected_entries();
     if entries.len() != p.selected.len() || !entries.iter().any(|e| Arc::ptr_eq(e, &row.entry)) {
-        return Err("选区含失效或不可见项目，请重新选择");
+        return Err(tr("选区含失效或不可见项目，请重新选择"));
     }
-    sirius_shell::MenuSelection::new(entries)
+    sirius_shell::MenuSelection::new(entries).map_err(tr)
 }
 
 #[test]
@@ -175,9 +176,9 @@ impl App {
         self.edit(|s| created = s.new_group(&topo, frozen, anchor, &occupied));
         let Some(id) = created else {
             return error(if frozen || !topo.valid() {
-                "显示配置变化中，稳定后即可新建分组。"
+                tr("显示配置变化中，稳定后即可新建分组。")
             } else {
-                "无法为新分组分配位置，请检查工作区空间和面板数量（最多 128 个）。"
+                tr("无法为新分组分配位置，请检查工作区空间和面板数量（最多 128 个）。")
             });
         };
         if self.hidden && self.state().panel(id).is_some() {
@@ -257,17 +258,19 @@ impl App {
             9 => self.manual_restore(),
             10 => {
                 if self.busy || self.control.in_flight() {
-                    return error("请等待后台任务完成。");
+                    return error(tr("请等待后台任务完成。"));
                 }
                 if self.writer.snapshot_pending()
-                    && !confirm("快照仍在读写。现在退出可能导致快照未导出或导入未完成。仍要退出？")
+                    && !confirm(tr(
+                        "快照仍在读写。现在退出可能导致快照未导出或导入未完成。仍要退出？",
+                    ))
                 {
                     return;
                 }
                 if !self.save_error
-                    || confirm(
+                    || confirm(tr(
                         "仍有未保存的更改。退出时将重试，若失败仅保留最近成功版本。继续退出？",
-                    )
+                    ))
                 {
                     self.running = false;
                 }
@@ -329,27 +332,27 @@ impl App {
                 }
             }
             21 => self.sink.launch(self.root.join("snapshots"), false),
-            22 if self.state().locked => error("请先解锁布局再回退。"),
+            22 if self.state().locked => error(tr("请先解锁布局再回退。")),
             22 if !self.guard.frozen() => {
                 let n = self.state().layouts.version_count(&self.topo);
                 if n <= 1 {
-                    return error("当前屏幕组合还没有可回退的历史布局。");
+                    return error(tr("当前屏幕组合还没有可回退的历史布局。"));
                 }
                 let m = Menu::new();
                 for i in 1..n {
-                    m.add(i, &format!("回退 {i} 个布局版本（仅位置和可见性）"));
+                    m.add(i, &tf!("回退 {i} 个布局版本（仅位置和可见性）"));
                 }
                 let depth = m.show(self.owner);
                 if depth > 0 {
                     let t = self.topo.clone();
                     let mut next = self.state().clone();
                     if !next.restore_geometry(&t, depth) {
-                        return error("此版本没有可恢复的差异。已锁定的面板会保留当前位置。");
+                        return error(tr("此版本没有可恢复的差异。已锁定的面板会保留当前位置。"));
                     }
                     self.edit(|s| *s = next);
                 }
             }
-            22 => error("显示器变化中，已暂停布局写入。"),
+            22 => error(tr("显示器变化中，已暂停布局写入。")),
             23 => self.bind(),
             24 => self.rules(),
             25 => self.refresh(),
@@ -366,12 +369,12 @@ impl App {
     }
     pub fn visibility(&mut self, id: Id, show: bool) {
         if self.guard.frozen() {
-            return error("显示器变化中，已暂停写入。");
+            return error(tr("显示器变化中，已暂停写入。"));
         }
         let t = self.topo.clone();
         let (rect, _, parked) = self.state().placement(&t, id);
         if parked && !self.recall {
-            return error("请先召回离线面板。");
+            return error(tr("请先召回离线面板。"));
         }
         if show {
             self.hidden = false;
@@ -393,7 +396,7 @@ impl App {
         let m = Menu::new();
         let display_name = |name: &str| {
             if name.trim().is_empty() {
-                "未知显示器".to_owned()
+                tr("未知显示器").to_owned()
             } else {
                 name.to_owned()
             }
@@ -405,7 +408,7 @@ impl App {
                     "{}{} · {} × {} · ({}, {})",
                     display_name(&p.name),
                     if p.identity_conflict {
-                        "（型号冲突）"
+                        tr("（型号冲突）")
                     } else {
                         ""
                     },
@@ -420,12 +423,14 @@ impl App {
             return;
         };
         if current.path.trim().is_empty() {
-            return error("系统没有提供这台显示器的设备路径，暂时无法绑定。请在驱动就绪后重试。");
+            return error(tr(
+                "系统没有提供这台显示器的设备路径，暂时无法绑定。请在驱动就绪后重试。",
+            ));
         }
         let choices = self.state().layouts.known_monitors();
         let m = Menu::new();
-        m.add(1, "创建独立绑定");
-        m.add(2, "取消手动绑定");
+        m.add(1, tr("创建独立绑定"));
+        m.add(2, tr("取消手动绑定"));
         for (i, (id, name)) in choices.iter().enumerate() {
             m.add(3 + i, &format!("{}  ·  {id}", display_name(name)));
         }
@@ -435,8 +440,9 @@ impl App {
             2 => String::new(),
             n => choices[n - 3].0.clone(),
         };
-        if confirm("确认更改这台显示器的身份绑定？原布局将保留在历史配置中。")
-        {
+        if confirm(tr(
+            "确认更改这台显示器的身份绑定？原布局将保留在历史配置中。",
+        )) {
             let mut applied = false;
             self.edit(|s| {
                 applied = s.layouts.bind(&current.path, &id);
@@ -444,30 +450,37 @@ impl App {
             if applied {
                 self.environment();
             } else if id.is_empty() {
-                error("此显示器当前没有手动绑定。");
+                error(tr("此显示器当前没有手动绑定。"));
             } else {
-                error("显示器绑定不可用，原布局已保留。");
+                error(tr("显示器绑定不可用，原布局已保留。"));
             }
         }
     }
     fn rules(&mut self) {
         if self.state().rules.is_empty() {
-            return error("在目标分组的面板菜单中选择「添加分类规则」。手动固定始终优先。");
+            return error(tr(
+                "在目标分组的面板菜单中选择「添加分类规则」。手动固定始终优先。",
+            ));
         }
         let m = Menu::new();
         for (i, r) in self.state().rules.iter().enumerate() {
             let sub = Menu::new();
-            sub.item(i * 5 + 1, "上移", i > 0, false);
-            sub.item(i * 5 + 2, "下移", i + 1 < self.state().rules.len(), false);
-            sub.add(i * 5 + 3, "删除规则");
-            sub.add(i * 5 + 4, "编辑匹配条件…");
-            sub.add(i * 5 + 5, "更改目标分组…");
-            let name = &self.state().panel(r.panel).unwrap().title;
+            sub.item(i * 5 + 1, tr("上移"), i > 0, false);
+            sub.item(
+                i * 5 + 2,
+                tr("下移"),
+                i + 1 < self.state().rules.len(),
+                false,
+            );
+            sub.add(i * 5 + 3, tr("删除规则"));
+            sub.add(i * 5 + 4, tr("编辑匹配条件…"));
+            sub.add(i * 5 + 5, tr("更改目标分组…"));
+            let name = self.state().panel(r.panel).unwrap().display_title();
             let kind = match r.kind {
-                RuleKind::Directory => "目录",
-                RuleKind::Regex => "正则",
-                RuleKind::Extension => "扩展名",
-                RuleKind::Prefix => "前缀",
+                RuleKind::Directory => tr("目录"),
+                RuleKind::Regex => tr("正则"),
+                RuleKind::Extension => tr("扩展名"),
+                RuleKind::Prefix => tr("前缀"),
             };
             m.sub(&format!("{}   {kind} {} → {name}", i + 1, r.pattern), sub);
         }
@@ -480,7 +493,7 @@ impl App {
             let pattern = if r.kind == RuleKind::Directory {
                 pick(true).map(|p| p.to_string_lossy().into_owned())
             } else {
-                prompt("编辑匹配条件", &r.pattern)
+                prompt(tr("编辑匹配条件"), &r.pattern)
             };
             if let Some(pattern) = pattern {
                 let mut new = r.clone();
@@ -500,7 +513,7 @@ impl App {
                 .iter()
                 .filter(|p| self.state().group(p.id))
             {
-                m.item(p.id as usize, &p.title, true, r.panel == p.id);
+                m.item(p.id as usize, p.display_title(), true, r.panel == p.id);
             }
             let panel = m.show(self.owner) as Id;
             if self.state().group(panel) {
@@ -518,10 +531,10 @@ impl App {
     }
     fn add_rule(&mut self, id: Id, n: usize) {
         let (kind, tip) = match n {
-            0 => (RuleKind::Extension, "扩展名，用逗号分隔，如 pdf,docx"),
-            1 => (RuleKind::Prefix, "文件名前缀"),
-            2 => (RuleKind::Regex, "文件名正则表达式"),
-            _ => (RuleKind::Directory, "来源目录"),
+            0 => (RuleKind::Extension, tr("扩展名，用逗号分隔，如 pdf,docx")),
+            1 => (RuleKind::Prefix, tr("文件名前缀")),
+            2 => (RuleKind::Regex, tr("文件名正则表达式")),
+            _ => (RuleKind::Directory, tr("来源目录")),
         };
         let value = if n == 3 {
             pick(true).map(|p| p.to_string_lossy().into_owned())
@@ -544,15 +557,22 @@ impl App {
         let p = &self.panels[&id];
         let cfg = &p.cfg;
         let m = Menu::new();
-        m.item(12, "新建分组", !self.guard.frozen(), false);
-        m.add(13, "新建任务卡片…");
-        m.add(1, "重命名");
-        m.add(2, if cfg.collapsed { "展开" } else { "折叠" });
-        m.item(3, "锁定位置", true, cfg.locked);
+        m.item(12, tr("新建分组"), !self.guard.frozen(), false);
+        m.add(13, tr("新建任务卡片…"));
+        m.add(1, tr("重命名"));
+        m.add(
+            2,
+            if cfg.collapsed {
+                tr("展开")
+            } else {
+                tr("折叠")
+            },
+        );
+        m.item(3, tr("锁定位置"), true, cfg.locked);
         if !matches!(cfg.kind, Kind::Builtin(_)) {
             m.item(
                 14,
-                "跨工作空间共享",
+                tr("跨工作空间共享"),
                 true,
                 self.state().spaces.shared.contains(&id),
             );
@@ -561,72 +581,99 @@ impl App {
             m.add(
                 4,
                 if cfg.list {
-                    "网格视图"
+                    tr("网格视图")
                 } else {
-                    "列表视图"
+                    tr("列表视图")
                 },
             );
             let sorts = Menu::new();
-            for (i, name) in ["名称", "最近修改", "文件大小", "类型", "手动顺序"]
-                .iter()
-                .enumerate()
+            for (i, name) in [
+                tr("名称"),
+                tr("最近修改"),
+                tr("文件大小"),
+                tr("类型"),
+                tr("手动顺序"),
+            ]
+            .iter()
+            .enumerate()
             {
                 if SORT[i] != Sort::Manual || self.state().group(id) {
                     sorts.item(20 + i, name, true, cfg.sort == SORT[i]);
                 }
             }
-            m.sub("排序", sorts);
+            m.sub(tr("排序"), sorts);
         }
         let style = Menu::new();
-        style.add(11, "自定义面板外观…");
+        style.add(11, tr("自定义面板外观…"));
         style.line();
         submenu(
             &style,
-            "主题色",
+            tr("主题色"),
             30,
-            ["蓝", "青", "绿", "橙", "红", "紫", "灰"],
+            [
+                tr("蓝"),
+                tr("青"),
+                tr("绿"),
+                tr("橙"),
+                tr("红"),
+                tr("紫"),
+                tr("灰"),
+            ],
             |i| cfg.accent == COLORS[i],
         );
-        submenu(&style, "图标尺寸", 40, ["24", "36", "48", "64"], |i| {
-            cfg.icon_size == SIZES[i]
-        });
         submenu(
             &style,
-            "不透明度",
+            tr("图标尺寸"),
+            40,
+            ["24", "36", "48", "64"],
+            |i| cfg.icon_size == SIZES[i],
+        );
+        submenu(
+            &style,
+            tr("不透明度"),
             50,
             ["67%", "82%", "93%", "100%"],
             |i| cfg.opacity == OPACITY[i],
         );
-        submenu(&style, "圆角", 60, ["直角", "小", "中", "大"], |i| {
-            cfg.radius == RADII[i]
-        });
-        m.sub("外观", style);
+        submenu(
+            &style,
+            tr("圆角"),
+            60,
+            [tr("直角"), tr("小"), tr("中"), tr("大")],
+            |i| cfg.radius == RADII[i],
+        );
+        m.sub(tr("外观"), style);
         m.line();
         if matches!(cfg.kind, Kind::Widget(_)) {
-            m.add(15, "添加待办…");
+            m.add(15, tr("添加待办…"));
         } else if let Kind::Folder(path) = &cfg.kind {
-            m.add(9, &format!("打开 {}", path.display()));
-            m.add(10, "更改映射目录…");
+            m.add(9, &tf!("打开 {}", path.display()));
+            m.add(10, tr("更改映射目录…"));
         } else {
-            m.add(5, "添加文件引用…");
+            m.add(5, tr("添加文件引用…"));
             submenu(
                 &m,
-                "添加分类规则",
+                tr("添加分类规则"),
                 70,
-                ["扩展名…", "文件名前缀…", "正则表达式…", "来源目录…"],
+                [
+                    tr("扩展名…"),
+                    tr("文件名前缀…"),
+                    tr("正则表达式…"),
+                    tr("来源目录…"),
+                ],
                 |_| false,
             );
-            m.add(6, "规则顺序与删除…");
+            m.add(6, tr("规则顺序与删除…"));
         }
         m.line();
-        m.add(7, "隐藏面板");
+        m.add(7, tr("隐藏面板"));
         m.item(
             8,
-            "移除面板…",
+            tr("移除面板…"),
             cfg.kind != Kind::Builtin(Category::Inbox),
             false,
         );
-        m.add(11, "设置…");
+        m.add(11, tr("设置…"));
         match m.show(p.h) {
             1 => self.begin_rename(id),
             2 => self.panel_edit(id, |p| p.collapsed = !p.collapsed),
@@ -641,9 +688,9 @@ impl App {
             7 => self.visibility(id, false),
             8 => {
                 if confirm(if self.state().spaces.shared.contains(&id) {
-                    "从所有工作空间移除此共享面板、关联规则和固定引用？原文件不变，可以撤销。"
+                    tr("从所有工作空间移除此共享面板、关联规则和固定引用？原文件不变，可以撤销。")
                 } else {
-                    "移除面板、关联规则和固定引用？原文件不变，可以撤销。"
+                    tr("移除面板、关联规则和固定引用？原文件不变，可以撤销。")
                 }) {
                     self.edit(|s| s.remove(id));
                 }
@@ -695,29 +742,29 @@ impl App {
                 p.selected_entries()
             };
         if !row.missing {
-            m.add(1, "打开");
-            m.add(2, "在文件资源管理器中显示");
+            m.add(1, tr("打开"));
+            m.add(2, tr("在文件资源管理器中显示"));
             let groups = Menu::new();
             for (i, cfg) in self.state().panels.iter().enumerate() {
                 if self.state().group(cfg.id) {
-                    groups.add(100 + i, &cfg.title);
+                    groups.add(100 + i, cfg.display_title());
                 }
             }
             if !selected.is_empty() {
-                m.sub(&format!("移动到分组（{} 项）", selected.len()), groups);
+                m.sub(&tf!("移动到分组（{} 项）", selected.len()), groups);
                 if self.state().group(id) {
                     m.add(
                         7,
                         if row.pinned {
-                            "取消置顶"
+                            tr("取消置顶")
                         } else {
-                            "固定到顶部"
+                            tr("固定到顶部")
                         },
                     );
                 }
             }
         } else {
-            m.add(4, "重新定位…");
+            m.add(4, tr("重新定位…"));
         }
         // A mixed selection may also contain automatic rows and references to
         // non-desktop files. Only reset entries covered by the menu label.
@@ -731,26 +778,26 @@ impl App {
             .filter(|r| r.assigned && chosen.contains(&Arc::as_ptr(&r.entry)))
             .partition(|r| r.desktop && !r.missing);
         if !automatic.is_empty() {
-            m.add(3, &format!("恢复自动分组（{} 项）", automatic.len()));
+            m.add(3, &tf!("恢复自动分组（{} 项）", automatic.len()));
         }
         if !external.is_empty() {
-            m.add(8, &format!("移除引用（{} 项）", external.len()));
+            m.add(8, &tf!("移除引用（{} 项）", external.len()));
         }
         if !row.missing {
             m.line();
             m.item(
                 6,
-                "预览移动文件…",
+                tr("预览移动文件…"),
                 !row.entry.is_dir && !self.control.in_flight(),
                 false,
             );
         }
         match &native {
             Ok(items) if items.count() > 1 => {
-                m.add(5, &format!("Windows 原生菜单（{} 项）…", items.count()))
+                m.add(5, &tf!("Windows 原生菜单（{} 项）…", items.count()))
             }
-            Ok(_) => m.add(5, "Windows 原生菜单…"),
-            Err(reason) => m.item(5, &format!("Windows 原生菜单（{reason}）"), false, false),
+            Ok(_) => m.add(5, tr("Windows 原生菜单…")),
+            Err(reason) => m.item(5, &tf!("Windows 原生菜单（{reason}）"), false, false),
         }
         let at = cursor();
         match m.show(p.h) {

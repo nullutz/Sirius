@@ -72,7 +72,9 @@ fn verify_batch<'a>(
     watch: impl Fn(&Path) -> Directory,
 ) -> io::Result<Vec<Entry>> {
     if entries.len() == 0 {
-        return Err(io::Error::other("选中项包含失效引用，请重新选择。"));
+        return Err(io::Error::other(sirius_i18n::t(
+            "选中项包含失效引用，请重新选择。",
+        )));
     }
     if entries.len() == 1 {
         return entries.map(Entry::verify).collect();
@@ -108,9 +110,9 @@ fn verify_batch<'a>(
             return Ok(verified);
         }
     }
-    Err(io::Error::other(
+    Err(io::Error::other(sirius_i18n::t(
         "选中项所在目录持续变化，已取消操作。请刷新并重新选择。",
-    ))
+    )))
 }
 
 #[cfg(test)]

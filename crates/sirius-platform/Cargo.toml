@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+sirius-i18n.workspace = true
 tracing.workspace = true
 sirius-core = { path = "../sirius-core" }
 windows = { workspace = true, features = [

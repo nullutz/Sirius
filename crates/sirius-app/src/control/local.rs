@@ -27,7 +27,7 @@ pub(super) struct Action {
 }
 impl Action {
     fn register(path: PathBuf, folder: Option<PathBuf>) -> Result<Self, String> {
-        let parent = Grant::authorize(path.parent().ok_or("请选择本机应用")?)?;
+        let parent = Grant::authorize(path.parent().ok_or(tr("请选择本机应用"))?)?;
         let (fingerprint, _) = Self::locked_executable(&path)?;
         let project = folder.as_deref().map(Grant::authorize).transpose()?;
         Ok(Self {
@@ -39,26 +39,26 @@ impl Action {
     }
     fn locked_executable(path: &Path) -> Result<(String, fs::File), String> {
         use std::os::windows::fs::OpenOptionsExt;
-        let meta = fs::symlink_metadata(path).map_err(|_| "无法读取工具")?;
+        let meta = fs::symlink_metadata(path).map_err(|_| tr("无法读取工具"))?;
         if !meta.is_file()
             || meta.file_attributes() & 0x400 != 0
             || !path
                 .extension()
                 .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
         {
-            return Err("请选择本地应用的 .exe 文件，不能使用链接或脚本".into());
+            return Err(tr("请选择本地应用的 .exe 文件，不能使用链接或脚本").into());
         }
         // Deny writes and replacement while the image is verified and launched.
         let mut input = fs::File::options()
             .read(true)
             .share_mode(1)
             .open(path)
-            .map_err(|_| "无法锁定所选程序")?;
+            .map_err(|_| tr("无法锁定所选程序"))?;
         let mut hasher = Sha256::new();
         use std::io::Read;
         let mut buf = [0u8; 65536];
         loop {
-            let n = input.read(&mut buf).map_err(|_| "程序校验失败")?;
+            let n = input.read(&mut buf).map_err(|_| tr("程序校验失败"))?;
             if n == 0 {
                 break;
             }
@@ -71,7 +71,7 @@ impl Action {
         let _project = self.project.as_ref().map(Grant::pin).transpose()?;
         let (fingerprint, _lock) = Self::locked_executable(&self.path)?;
         if fingerprint != self.fingerprint {
-            return Err("工具内容已更改，请重新授权".into());
+            return Err(tr("工具内容已更改，请重新授权").into());
         }
         let mut cmd = std::process::Command::new(&self.path);
         if let Some(project) = &self.project {
@@ -79,7 +79,7 @@ impl Action {
         }
         cmd.env_remove("SIRIUS_TOKEN");
         check_deadline(deadline)?;
-        let mut child = cmd.spawn().map_err(|_| "工具启动失败")?;
+        let mut child = cmd.spawn().map_err(|_| tr("工具启动失败"))?;
         std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -88,7 +88,7 @@ impl Action {
     fn label(&self) -> String {
         let mut text = self.path.display().to_string();
         if let Some(p) = &self.project {
-            text.push_str(&format!("\n项目目录　{}", p.path().display()));
+            text.push_str(&tf!("\n项目目录　{}", p.path().display()));
         }
         text
     }
@@ -101,7 +101,7 @@ fn move_conflict(args: &Value) -> Result<Conflict, String> {
             Some("abort") => Ok(Conflict::Abort),
             Some("skip") => Ok(Conflict::Skip),
             Some("rename") => Ok(Conflict::Rename),
-            _ => Err("conflict 仅支持 abort、skip 或 rename".into()),
+            _ => Err(tr("conflict 仅支持 abort、skip 或 rename").into()),
         },
     }
 }
@@ -125,11 +125,11 @@ impl Control {
             self.grants
                 .get(id)
                 .map(Grant::path)
-                .ok_or("未知或未授权的目录编号")
+                .ok_or(tr("未知或未授权的目录编号"))
         };
         let dst = root(&read(&a["destination_id"])?)?;
         if !(1..=100).contains(&files.len()) {
-            return Err("每次移动需 1 至 100 个文件".into());
+            return Err(tr("每次移动需 1 至 100 个文件").into());
         }
         files
             .into_iter()
@@ -141,7 +141,7 @@ impl Control {
                         Some(Component::Normal(_))
                     )
                 {
-                    return Err("必须使用单个文件名".into());
+                    return Err(tr("必须使用单个文件名").into());
                 }
                 Ok(MoveRequest {
                     source: root(&f.root_id)?.join(name),
@@ -159,7 +159,7 @@ struct ReceiptTarget {
 }
 fn check_deadline(deadline: Option<Instant>) -> Result<(), String> {
     if deadline.is_some_and(|end| Instant::now() >= end) {
-        return Err("确认已超时，未执行。请重新发起请求。".into());
+        return Err(tr("确认已超时，未执行。请重新发起请求。").into());
     }
     Ok(())
 }
@@ -181,63 +181,70 @@ impl App {
         let m = Menu::new();
         m.item(
             1,
-            "L0　允许 CLI / MCP 本机接入（记住开关）",
+            tr("L0　允许 CLI / MCP 本机接入（记住开关）"),
             !self.diagnostic,
             connected,
         );
-        m.add(15, "查看 MCP stdio 程序路径…");
-        m.item(2, "查看本次接入令牌（HTTP / 兼容模式）…", connected, false);
-        m.item(3, "L1　允许创建和更新卡片", connected, c.widgets);
+        m.add(15, tr("查看 MCP stdio 程序路径…"));
+        m.item(
+            2,
+            tr("查看本次接入令牌（HTTP / 兼容模式）…"),
+            connected,
+            false,
+        );
+        m.item(3, tr("L1　允许创建和更新卡片"), connected, c.widgets);
         m.item(
             4,
-            "L2　允许读取图标名称、整理分组和修改布局及工作空间",
+            tr("L2　允许读取图标名称、整理分组和修改布局及工作空间"),
             connected,
             c.layout,
         );
         let snapshots = snapshots::SnapshotMenu::attach(self, &m);
         m.line();
-        m.item(5, "L3　允许请求移动文件，每次确认", connected, c.file_moves);
+        m.item(
+            5,
+            tr("L3　允许请求移动文件，每次确认"),
+            connected,
+            c.file_moves,
+        );
         let roots = Menu::new();
-        roots.add(6, "授权目录…");
+        roots.add(6, tr("授权目录…"));
         let grants = c.grants.keys().copied().collect::<Vec<_>>();
         for (i, id) in grants.iter().enumerate() {
             roots.add(
                 i + 100,
-                &format!("撤销 #{id}　{}", c.grants[id].path().display()),
+                &tf!("撤销 #{id}　{}", c.grants[id].path().display()),
             );
         }
-        m.sub("文件操作目录", roots);
-        m.add(7, "恢复中断的移动…");
-        m.add(11, "修复已移动的固定引用…");
+        m.sub(tr("文件操作目录"), roots);
+        m.add(7, tr("恢复中断的移动…"));
+        m.add(11, tr("修复已移动的固定引用…"));
         let actions = Menu::new();
-        actions.add(8, "注册应用…");
-        actions.add(9, "注册项目启动器…");
+        actions.add(8, tr("注册应用…"));
+        actions.add(9, tr("注册项目启动器…"));
         let ids = c.actions.keys().cloned().collect::<Vec<_>>();
         for (i, id) in ids.iter().enumerate() {
-            actions.add(200 + i, &format!("撤销授权　{id}"));
+            actions.add(200 + i, &tf!("撤销授权　{id}"));
         }
-        m.sub("L4　已授权动作", actions);
-        for (n, title) in ["进入当前工作空间时", "完成整张清单时"].iter().enumerate()
+        m.sub(tr("L4　已授权动作"), actions);
+        for (n, title) in [tr("进入当前工作空间时"), tr("完成整张清单时")]
+            .iter()
+            .enumerate()
         {
             let sub = Menu::new();
             let trigger = c.workflows.get(&(self.state().spaces.id, n == 1));
             let base = 300 + 100 * n;
-            sub.item(base, "无操作", true, trigger.is_none());
+            sub.item(base, tr("无操作"), true, trigger.is_none());
             for (i, id) in ids.iter().enumerate() {
-                sub.item(
-                    base + 1 + i,
-                    &format!("启动　{id}…"),
-                    true,
-                    trigger == Some(id),
-                );
+                sub.item(base + 1 + i, &tf!("启动　{id}…"), true, trigger == Some(id));
             }
             m.sub(title, sub);
         }
         let templates = Menu::new();
         let space = self.state().spaces.id;
         let bound = c.has_workflow(space);
-        templates.item(12, "保存当前工作流为模板…", bound, false);
-        templates.add(13, "从模板文件套用…");
+        templates.item(12, tr("保存当前工作流为模板…"), bound, false);
+        templates.add(13, tr("从模板文件套用…"));
         let peers = self
             .state()
             .spaces_list()
@@ -249,34 +256,34 @@ impl App {
             for (i, (_, name)) in peers.iter().enumerate() {
                 copy.add(500 + i, name);
             }
-            templates.sub("从其他工作空间复制", copy);
+            templates.sub(tr("从其他工作空间复制"), copy);
         }
         templates.line();
-        templates.item(14, "清除当前工作流…", bound, false);
-        m.sub("工作流模板", templates);
+        templates.item(14, tr("清除当前工作流…"), bound, false);
+        m.sub(tr("工作流模板"), templates);
         m.line();
-        m.add(10, "关闭接入并撤销所有本次授权");
+        m.add(10, tr("关闭接入并撤销所有本次授权"));
         let n = m.show(self.owner);
         if n == 0 {
             return;
         }
         if self.control.in_flight() {
-            return error("当前操作尚未完成，请稍后重试。");
+            return error(tr("当前操作尚未完成，请稍后重试。"));
         }
         match n {
             1 => self.toggle_access(),
             15 => {
                 let Ok(exe) = std::env::current_exe() else {
-                    return error("无法定位程序目录");
+                    return error(tr("无法定位程序目录"));
                 };
                 win::details(
-                    "MCP stdio · 复制程序路径，参数可留空",
+                    tr("MCP stdio · 复制程序路径，参数可留空"),
                     &exe.with_file_name("sirius-mcp.exe").display().to_string(),
                     false,
                 );
             }
             2 => {
-                win::details("SIRIUS_TOKEN · 关闭连接后失效", &c.token, false);
+                win::details(tr("SIRIUS_TOKEN · 关闭连接后失效"), &c.token, false);
             }
             3 => self.control.widgets = !c.widgets,
             4 => {
@@ -290,9 +297,9 @@ impl App {
             6 => {
                 if let Some(dir) = pick(true) {
                     if c.grants.len() >= 64 {
-                        return error("最多授权 64 个目录");
+                        return error(tr("最多授权 64 个目录"));
                     }
-                    if !confirm(&format!(
+                    if !confirm(&tf!(
                         "允许在下列目录内预览文件移动？文件名可由已开启 L3 的客户端查询，每次实际移动仍需本地确认。\n\n{}",
                         dir.display()
                     )) {
@@ -306,7 +313,7 @@ impl App {
                                 match r {
                                     Ok(grant) => {
                                         if app.control.grants.len() >= 64 {
-                                            return error("最多授权 64 个目录。");
+                                            return error(tr("最多授权 64 个目录"));
                                         }
                                         app.control.next += 1;
                                         app.control.grants.insert(app.control.next, grant);
@@ -328,7 +335,7 @@ impl App {
                             Err(e) => return error(&e),
                         };
                         if plans.is_empty() {
-                            return error("没有待恢复的移动。");
+                            return error(tr("没有待恢复的移动。"));
                         }
                         let m = Menu::new();
                         for (i, p) in plans.iter().enumerate() {
@@ -348,9 +355,9 @@ impl App {
             11 => self.repair_moved_pins(),
             12 => self.save_workflow_template(),
             13 => self.load_workflow_template(),
-            14 if confirm(
+            14 if confirm(tr(
                 "清除当前工作空间的两项事件绑定与待处理提示？已注册动作和模板文件会保留。",
-            ) =>
+            )) =>
             {
                 self.control.bind_workflow((space, false), None);
                 self.control.bind_workflow((space, true), None);
@@ -381,13 +388,13 @@ impl App {
     // Recover the gap between them without replaying any file operation.
     fn repair_moved_pins(&mut self) {
         if self.control.grants.is_empty() {
-            return error("请先授权原目录及目标目录。");
+            return error(tr("请先授权原目录及目标目录。"));
         }
         if self.diagnostic
             || self.control.in_flight()
-            || !confirm(
+            || !confirm(tr(
                 "检查已完成的移动记录并修复当前配置和撤销历史中的固定引用？仅核对本次授权的目录、文件路径和身份。不会再次移动或修改文件。",
-            )
+            ))
         {
             return;
         }
@@ -408,21 +415,22 @@ impl App {
                     app.persist();
                     app.scan();
                 }
-                win::details("修复固定引用", &format!(
-                    "已更新 {n} 处引用（含共享副本和撤销记录）。无法核实身份、目录未授权或目标已固定的项目会保留原样。"),false);
+                win::details(tr("修复固定引用"), &tf!("已更新 {n} 处引用（含共享副本和撤销记录）。无法核实身份、目录未授权或目标已固定的项目会保留原样。"),false);
             },
         );
     }
     fn register_action(&mut self, project: bool) {
-        let Some(id) = prompt("动作 ID，仅字母、数字、点、下划线或连字符", "open_project")
-        else {
+        let Some(id) = prompt(
+            tr("动作 ID，仅字母、数字、点、下划线或连字符"),
+            "open_project",
+        ) else {
             return;
         };
         if !valid_action_id(&id)
             || self.control.actions.contains_key(&id)
             || self.control.actions.len() >= 64
         {
-            return error("动作已存在、名称不合法或已达数量上限。");
+            return error(tr("动作已存在、名称不合法或已达数量上限。"));
         }
         let Some(path) = pick(false) else { return };
         let dir = if project {
@@ -439,14 +447,13 @@ impl App {
                     return;
                 }
                 if app.control.actions.len() >= 64 {
-                    return error("最多授权 64 个动作。");
+                    return error(tr("最多授权 64 个动作。"));
                 }
                 let action = match result {
                     Ok(v) => v,
                     Err(e) => return error(&e),
                 };
-                let text = format!(
-                    "在本次会话授权动作「{id}」？已连接的客户端和卡片可以请求启动，执行前会再次确认。\n\n{}",
+                let text = tf!("在本次会话授权动作「{id}」？已连接的客户端和卡片可以请求启动，执行前会再次确认。\n\n{}",
                     action.label()
                 );
                 if confirm(&text) {
@@ -473,17 +480,17 @@ impl App {
             .control
             .actions
             .get(id)
-            .ok_or("该动作尚未在本机授权")?
+            .ok_or(tr("该动作尚未在本机授权"))?
             .clone();
         if self.diagnostic || self.control.in_flight() {
-            return Err("当前无法执行此动作".into());
+            return Err(tr("当前无法执行此动作").into());
         }
-        if !confirm(&format!(
+        if !confirm(&tf!(
             "{reason}允许启动已注册动作「{id}」？\n\n{}",
             action.label()
         )) {
             return if target.is_some() {
-                Err("未执行该动作".into())
+                Err(tr("未执行该动作").into())
             } else {
                 Ok(())
             };
@@ -501,7 +508,7 @@ impl App {
     }
     pub(super) fn preview_move(&mut self, a: &Value, reply: Sender<Value>) -> Result<(), String> {
         if self.control.moving {
-            return Err("已有文件任务".into());
+            return Err(tr("已有文件任务").into());
         }
         let conflict = move_conflict(a)?;
         let requests = self.control.requests(a)?;
@@ -521,7 +528,7 @@ impl App {
                         c.previews.insert(p.id().into(), (Instant::now(), p));
                         result
                     }
-                    _ => fail("无法生成预览，请检查授权、文件、目标冲突和待确认数量"),
+                    _ => fail(tr("无法生成预览，请检查授权、文件、目标冲突和待确认数量")),
                 };
                 let _ = reply.send(response);
             },
@@ -543,18 +550,18 @@ impl App {
         };
         if cmd.tool == "run_action" {
             self.run_action(
-                cmd.arguments["action_id"].as_str().ok_or("无效动作")?,
+                cmd.arguments["action_id"].as_str().ok_or(tr("无效动作"))?,
                 Some(target),
-                "本地客户端请求启动应用。",
+                tr("本地客户端请求启动应用。"),
             )?;
         } else {
             let (created, p) = self
                 .control
                 .previews
-                .remove(cmd.arguments["preview_id"].as_str().ok_or("缺少预览")?)
-                .ok_or("请重新预览")?;
+                .remove(cmd.arguments["preview_id"].as_str().ok_or(tr("缺少预览"))?)
+                .ok_or(tr("请重新预览"))?;
             if created.elapsed() >= Duration::from_secs(300) {
-                return Err("预览已过期".into());
+                return Err(tr("预览已过期").into());
             }
             target.deadline = target.deadline.min(created + Duration::from_secs(300));
             self.run_move(p, Some(target));
@@ -573,25 +580,27 @@ impl App {
             || files.len() != panel.selected.len()
             || files.iter().any(|f| f.is_dir || f.id.is_none())
         {
-            return error("请仅选择 1 至 100 个可验证身份的普通文件。请检查筛选条件和失效引用。");
+            return error(tr(
+                "请仅选择 1 至 100 个可验证身份的普通文件。请检查筛选条件和失效引用。",
+            ));
         }
         let destinations = self.control.targets();
         if destinations.is_empty() {
-            return error(
+            return error(tr(
                 "请先在「控制与自动化 → 文件操作目录」授权来源和目标目录。仅使用本机菜单时，无需开启外部接入。",
-            );
+            ));
         }
         let menu = Menu::new();
         for (i, d) in destinations.iter().enumerate() {
-            menu.add(i + 1, &format!("移到 {}", d.path().display()));
+            menu.add(i + 1, &tf!("移到 {}", d.path().display()));
         }
         let Some(index) = menu.show(panel.h).checked_sub(1) else {
             return;
         };
         let policy = Menu::new();
-        policy.add(1, "重名时中止整批");
-        policy.add(2, "跳过重名文件");
-        policy.add(3, "为重名文件自动编号");
+        policy.add(1, tr("重名时中止整批"));
+        policy.add(2, tr("跳过重名文件"));
+        policy.add(3, tr("为重名文件自动编号"));
         let conflict = match policy.show(panel.h) {
             1 => Conflict::Abort,
             2 => Conflict::Skip,
@@ -610,11 +619,11 @@ impl App {
             move || {
                 let verify = || files.iter().all(|file| file.verify().is_ok());
                 if !verify() {
-                    return Err("选中的文件已被替换或移除".into());
+                    return Err(tr("选中的文件已被替换或移除").into());
                 }
                 let preview = sirius_automation::preview(&destinations, &requests, conflict)?;
                 if !verify() {
-                    return Err("预览期间源文件已更改".into());
+                    return Err(tr("预览期间源文件已更改").into());
                 }
                 Ok(preview)
             },
@@ -630,10 +639,10 @@ impl App {
     fn run_move(&mut self, p: Preview, target: Option<ReceiptTarget>) {
         if self.control.in_flight()
             || self.diagnostic
-            || !win::details("确认文件移动", &p.summary(), true)
+            || !win::details(tr("确认文件移动"), &p.summary(), true)
         {
             if let Some(t) = target {
-                let _ = t.reply.send(fail("未确认，未移动文件"));
+                let _ = t.reply.send(fail(tr("未确认，未移动文件")));
             }
             return;
         }
@@ -671,7 +680,7 @@ impl App {
         match res {
             Err(e) => {
                 if let Some(t) = target {
-                    let _ = t.reply.send(fail("操作未完成，请在本机查看详情"));
+                    let _ = t.reply.send(fail(tr("操作未完成，请在本机查看详情")));
                 }
                 error(&e)
             }
@@ -690,8 +699,8 @@ impl App {
                         .event(self.revision + 1, "desktop", tool);
                     self.persist();
                     win::details(
-                        "文件移动完成",
-                        &format!(
+                        tr("文件移动完成"),
+                        &tf!(
                             "已移动 {} 项，跳过 {} 项。\n事务 {}",
                             data["moved"],
                             data["skipped"],

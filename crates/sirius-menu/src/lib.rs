@@ -2,6 +2,7 @@
 mod action;
 mod identity;
 pub use action::Action;
+use sirius_i18n::t;
 use std::{os::windows::process::CommandExt, path::Path, process::Command};
 use windows_registry::CURRENT_USER as HKCU;
 use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
@@ -35,7 +36,7 @@ pub fn labels(hidden: bool, locked: bool) -> [&'static str; 8] {
     } else {
         "锁定布局"
     };
-    labels
+    labels.map(t)
 }
 fn command(exe: &Path, n: usize) -> String {
     format!("\"{}\" --command {n}", exe.display())
@@ -47,11 +48,64 @@ fn classic(exe: &Path) -> windows_registry::Result<()> {
     root.set_string("SubCommands", "")?;
     for (i, label) in COMMANDS.iter().enumerate() {
         let sub = root.create(format!(r"shell\{:02}", i + 1))?;
-        sub.set_string("MUIVerb", label)?;
+        sub.set_string("MUIVerb", t(label))?;
         sub.create("command")?
             .set_string("", command(exe, IDS[i]))?;
     }
     Ok(())
+}
+
+/// Relabel only a complete, existing classic menu owned by this executable.
+/// Validate all verbs before writing. Never create keys or re-register a package.
+pub fn refresh_language(exe: &Path) {
+    if refresh_language_quiet(exe) {
+        notify_explorer();
+    }
+}
+
+pub fn refresh_language_quiet(exe: &Path) -> bool {
+    let Ok(root) = HKCU.open(CLASSIC) else {
+        return false;
+    };
+    if !root
+        .get_string("Icon")
+        .is_ok_and(|icon| icon.eq_ignore_ascii_case(&format!("\"{}\",0", exe.display())))
+        || root.get_string("MUIVerb").as_deref().ok() != Some("Sirius Workspace")
+        || root.get_string("SubCommands").as_deref().ok() != Some("")
+    {
+        return false;
+    }
+    let Ok(shell) = root.open("shell") else {
+        return false;
+    };
+    if !shell.keys().is_ok_and(|keys| keys.count() == IDS.len()) {
+        return false;
+    }
+    let mut changes = Vec::new();
+    for (i, id) in IDS.into_iter().enumerate() {
+        let Ok(sub) = shell.options().read().write().open(format!("{:02}", i + 1)) else {
+            return false;
+        };
+        if !sub
+            .open("command")
+            .and_then(|cmd| cmd.get_string(""))
+            .is_ok_and(|value| value.eq_ignore_ascii_case(&command(exe, id)))
+        {
+            return false;
+        }
+        let Ok(label) = sub.get_string("MUIVerb") else {
+            return false;
+        };
+        let localized = t(COMMANDS[i]);
+        if label != localized {
+            changes.push((sub, localized));
+        }
+    }
+    let mut updated = false;
+    for (sub, label) in changes {
+        updated |= sub.set_string("MUIVerb", label).is_ok();
+    }
+    updated
 }
 pub fn enabled() -> bool {
     HKCU.open(CLASSIC).is_ok() || modern()
@@ -104,7 +158,7 @@ pub fn startup(exe: &Path, enabled: bool) -> Result<(), String> {
         && key.get_value(NAME).is_ok()
         && !owns_startup(exe)
     {
-        return Err(OTHER_COPY.into());
+        return Err(t(OTHER_COPY).into());
     }
     let k = HKCU.create(RUN).map_err(|e| e.to_string())?;
     if enabled {
@@ -130,14 +184,14 @@ pub fn publish(hidden: bool, locked: bool, undo: bool) {
     }
 }
 fn package(exe: &Path, enable: bool) -> Result<(), String> {
-    let dir = exe.parent().ok_or("无效安装目录")?;
+    let dir = exe.parent().ok_or(t("无效安装目录"))?;
     let existing = identity::registered()?;
     if existing.as_ref().is_some_and(|p| {
         !p.exe
             .to_string_lossy()
             .eq_ignore_ascii_case(&exe.to_string_lossy())
     }) {
-        return Err(OTHER_COPY.into());
+        return Err(t(OTHER_COPY).into());
     }
     if !enable && existing.is_none() {
         return Ok(());
@@ -147,7 +201,7 @@ fn package(exe: &Path, enable: bool) -> Result<(), String> {
     } else {
         r#"$ErrorActionPreference='Stop'; Remove-AppxPackage -Package $env:SIRIUS_PACKAGE"#
     };
-    let ps = std::env::var_os("SystemRoot").ok_or("缺少系统目录")?;
+    let ps = std::env::var_os("SystemRoot").ok_or(t("缺少系统目录"))?;
     let result =
         Command::new(Path::new(&ps).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
             .creation_flags(0x08000000)
@@ -173,11 +227,15 @@ fn package(exe: &Path, enable: bool) -> Result<(), String> {
     {
         Ok(())
     } else {
-        Err("Windows 无法完成菜单身份包操作".into())
+        Err(t("Windows 无法完成菜单身份包操作").into())
     }
 }
 pub fn configure(exe: &Path, enable: bool) -> Result<(), String> {
     configure_inner(exe, enable, true)?;
+    notify_explorer();
+    Ok(())
+}
+fn notify_explorer() {
     unsafe {
         SHChangeNotify(
             SHCNE_ASSOCCHANGED as i32,
@@ -186,7 +244,6 @@ pub fn configure(exe: &Path, enable: bool) -> Result<(), String> {
             std::ptr::null(),
         );
     }
-    Ok(())
 }
 
 /// Apply the same registration changes without broadcasting a system-wide
@@ -199,7 +256,7 @@ pub fn configure_quiet(exe: &Path, enable: bool) -> Result<(), String> {
 
 fn configure_inner(exe: &Path, enable: bool, reconcile: bool) -> Result<(), String> {
     if !can_manage(exe)? {
-        return Err(OTHER_COPY.into());
+        return Err(t(OTHER_COPY).into());
     }
     let signed_components = enable
         && exe.with_file_name("SiriusIdentity.msix").is_file()
@@ -289,8 +346,8 @@ mod tests {
     }
     #[test]
     fn stable_order_and_quoted_commands() {
-        assert_eq!(labels(true, false)[0], "显示全部面板");
-        assert_eq!(labels(false, true)[1], "解锁布局");
+        assert_eq!(labels(true, false)[0], t("显示全部面板"));
+        assert_eq!(labels(false, true)[1], t("解锁布局"));
         for i in IDS {
             assert_eq!(
                 command(Path::new(r"C:\Program Files\Sirius\app.exe"), i),

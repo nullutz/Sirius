@@ -140,7 +140,7 @@ fn raw_mouse(target: HWND) -> Result<(), String> {
         hwndTarget: target,
     };
     if unsafe { RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) } == 0 {
-        return Err(format!(
+        return Err(sirius_i18n::tf!(
             "桌面点击监听不可用，{}",
             std::io::Error::last_os_error()
         ));
@@ -174,7 +174,7 @@ impl DesktopClick {
             }
             Err(_) => {
                 live.store(false, Ordering::Release);
-                Err("桌面点击监听未能启动".into())
+                Err(sirius_i18n::t("桌面点击监听未能启动").into())
             }
         }
     }

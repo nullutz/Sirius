@@ -1,0 +1,13 @@
+[package]
+name = "sirius-i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+test-locales = []
+
+[dependencies]
+sirius-i18n-macros = { path = "macros" }
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

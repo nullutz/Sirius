@@ -1,6 +1,7 @@
 //! The search window never blocks the UI while enumerating inactive folders.
 //! Search reads names only. It never opens a document or follows a stale pin.
 use super::*;
+use sirius_i18n::{t as tr, tf};
 use std::{
     collections::BTreeSet,
     os::windows::fs::FileTypeExt,
@@ -82,14 +83,18 @@ impl Search {
             SendMessageW(self.list, LB_SETCURSEL, index, 0);
             SendMessageW(self.list, WM_SETREDRAW, 1, 0);
             repaint(self.list);
-            let msg = format!(
+            let msg = tf!(
                 "{count} 个结果{}{}　·　回车定位面板或在资源管理器中显示文件",
                 if count > 500 {
-                    "，显示前 500 个"
+                    tr("，显示前 500 个")
                 } else {
                     ""
                 },
-                if self.ready { "" } else { "，正在搜索…" }
+                if self.ready {
+                    ""
+                } else {
+                    tr("，正在搜索…")
+                }
             );
             SetWindowTextW(self.summary, wide(&msg).as_ptr());
         }
@@ -122,7 +127,7 @@ fn panel_rows(s: &Workspace) -> (Vec<ResultRow>, BTreeSet<PathBuf>) {
         for p in &space.panels {
             let entry = || Target::Panel(id, p.id);
             rows.push(ResultRow::new(
-                format!("{name}    /    {}", p.title),
+                format!("{name}    /    {}", p.display_title()),
                 entry(),
             ));
             match &p.kind {
@@ -136,7 +141,7 @@ fn panel_rows(s: &Workspace) -> (Vec<ResultRow>, BTreeSet<PathBuf>) {
                             rows.push(ResultRow::new(
                                 format!(
                                     "{name}    /    {}    ·    {}",
-                                    p.title,
+                                    p.display_title(),
                                     t.replace(['\r', '\n'], " ")
                                 ),
                                 entry(),
@@ -165,7 +170,7 @@ fn panel_rows(s: &Workspace) -> (Vec<ResultRow>, BTreeSet<PathBuf>) {
                 rows.push(ResultRow::icon(
                     &pin.item.name,
                     pin.item.is_dir,
-                    &format!("{name}    /    {}", panel.title),
+                    &format!("{name}    /    {}", panel.display_title()),
                     Target::Panel(id, panel.id),
                 ));
             }
@@ -174,6 +179,24 @@ fn panel_rows(s: &Workspace) -> (Vec<ResultRow>, BTreeSet<PathBuf>) {
     (rows, dirs)
 }
 impl App {
+    pub(super) fn refresh_search_language(&mut self) {
+        let Some(search) = self.search.take() else {
+            return;
+        };
+        let mut query = [0u16; 512];
+        unsafe {
+            GetWindowTextW(search.input, query.as_mut_ptr(), query.len() as i32);
+        }
+        drop(search);
+        // Rebuild the localized panel index. Late batches are rejected by the cancel token.
+        self.global_search();
+        if let Some(search) = &self.search {
+            unsafe {
+                SetWindowTextW(search.input, query.as_ptr());
+            }
+        }
+    }
+
     pub fn global_search(&mut self) {
         if let Some(s) = &self.search {
             s.form.show();
@@ -182,7 +205,7 @@ impl App {
             }
             return;
         }
-        let Ok(mut form) = Form::new("全局搜索 · Sirius Workspace", 732, 526) else {
+        let Ok(mut form) = Form::new(tr("全局搜索 · Sirius Workspace"), 732, 526) else {
             return;
         };
         let input = form.control(
@@ -192,7 +215,7 @@ impl App {
             WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL as u32,
             [18, 17, 566, 32],
         );
-        form.button(1, "定位", [594, 17, 98, 32]);
+        form.button(1, tr("定位"), [594, 17, 98, 32]);
         let list = form.control(
             w!("LISTBOX"),
             "",
@@ -200,7 +223,7 @@ impl App {
             WS_BORDER | WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY as u32 | LBS_NOINTEGRALHEIGHT as u32,
             [18, 61, 674, 365],
         );
-        let summary = form.control(w!("STATIC"), "正在搜索…", 103, 0x80, [18, 438, 670, 28]);
+        let summary = form.control(w!("STATIC"), tr("正在搜索…"), 103, 0x80, [18, 438, 670, 52]);
         if input.is_null() || list.is_null() {
             return;
         }
@@ -299,13 +322,13 @@ impl App {
             Target::File(path) => self.sink.launch(path, true),
             Target::Panel(space, id) => {
                 if self.guard.frozen() {
-                    return error("显示器变化中，请稍后重试。");
+                    return error(tr("显示器变化中，请稍后重试。"));
                 }
                 if space != self.state().spaces.id {
                     self.workspace_edit(|v| v.switch(space));
                 }
                 if self.state().spaces.id != space || self.state().panel(id).is_none() {
-                    return error("面板已发生变化，请重新搜索。");
+                    return error(tr("面板已发生变化，请重新搜索。"));
                 }
                 self.hidden = false;
                 if self.state().placement(&self.topo, id).2 {

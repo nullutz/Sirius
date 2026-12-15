@@ -1,5 +1,6 @@
 //! Keep the saved switch independent of the running panels. Windows may
 //! accept a material request without displaying blur on the user's output.
+use sirius_i18n::t;
 pub(super) fn label(
     enabled: bool,
     low_power: bool,
@@ -7,10 +8,10 @@ pub(super) fn label(
     active: impl Iterator<Item = (bool, bool)>,
 ) -> &'static str {
     if !enabled {
-        return "毛玻璃需要硬件加速。低功耗模式会关闭透明效果。";
+        return t("毛玻璃需要硬件加速。低功耗模式会关闭透明效果。");
     }
     if low_power {
-        return "低功耗模式下暂停毛玻璃，面板保持不透明。";
+        return t("低功耗模式下暂停毛玻璃，面板保持不透明。");
     }
     let (mut cpu, mut accepted, mut unavailable) = (false, false, false);
     for (hardware, applied) in active {
@@ -23,13 +24,13 @@ pub(super) fn label(
         }
     }
     match (cpu, accepted, unavailable) {
-        (false, _, true) if activating => "正在向 Windows 请求毛玻璃效果。",
-        (true, _, true) => "CPU 面板暂停毛玻璃，不支持毛玻璃的面板沿用普通透明效果。",
-        (true, _, false) => "使用 CPU 渲染的面板暂停毛玻璃，保留原有透明度。",
-        (false, true, true) => "部分面板暂不支持毛玻璃，沿用普通透明效果。",
-        (false, false, true) => "毛玻璃暂不可用，沿用普通透明效果。",
-        (false, true, false) => "系统已接受毛玻璃请求，实际效果取决于 Windows 设置。",
-        (false, false, false) => "面板显示后将尝试启用毛玻璃。",
+        (false, _, true) if activating => t("正在向 Windows 请求毛玻璃效果。"),
+        (true, _, true) => t("CPU 面板暂停毛玻璃，不支持毛玻璃的面板沿用普通透明效果。"),
+        (true, _, false) => t("使用 CPU 渲染的面板暂停毛玻璃，保留原有透明度。"),
+        (false, true, true) => t("部分面板暂不支持毛玻璃，沿用普通透明效果。"),
+        (false, false, true) => t("毛玻璃暂不可用，沿用普通透明效果。"),
+        (false, true, false) => t("系统已接受毛玻璃请求，实际效果取决于 Windows 设置。"),
+        (false, false, false) => t("面板显示后将尝试启用毛玻璃。"),
     }
 }
 

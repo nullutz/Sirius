@@ -4,7 +4,9 @@
 
 [Documentation](README.md)
 
-Sirius fonctionne sous Windows 11 x64. Ce guide traduit en français les libellés de l’interface en chinois simplifié. Le bouton **…** ouvre le menu d’un panneau.
+Sirius fonctionne sous Windows 11 x64. Le bouton **…** ouvre le menu d’un panneau.
+
+Sirius utilise la langue d’affichage de Windows ou, si elle n’est pas prise en charge, l’anglais. Choisissez l’une des huit langues dans **Paramètres → Préférences et système → Langue**.
 
 ## Choisir comment lancer Sirius
 

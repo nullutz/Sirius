@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+sirius-i18n.workspace = true
 sirius-core.workspace = true
 lru = "0.18"
 serde.workspace = true

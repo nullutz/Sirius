@@ -22,7 +22,7 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 fn blocked() -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,
-        "配置位置是链接或类型不匹配",
+        sirius_i18n::t("配置位置是链接或类型不匹配"),
     )
 }
 
@@ -61,7 +61,7 @@ fn bytes(file: &File) -> io::Result<Vec<u8>> {
     let mut data = vec![];
     file.take(LIMIT + 1).read_to_end(&mut data)?;
     if data.len() as u64 > LIMIT {
-        return Err(bad("配置过大"));
+        return Err(bad(sirius_i18n::t("配置过大")));
     }
     Ok(data)
 }
@@ -83,7 +83,7 @@ pub(super) fn protect(path: &Path) -> io::Result<(File, Vec<u8>)> {
 pub(super) fn remove_verified(path: &Path, expected: &[u8]) -> io::Result<()> {
     let file = open_plain(path, FILE_GENERIC_READ.0 | DELETE.0, FILE_SHARE_READ.0)?;
     if bytes(&file)? != expected {
-        return Err(bad("待清理文件已变化，保留原件。"));
+        return Err(bad(sirius_i18n::t("待清理文件已变化，保留原件。")));
     }
     dispose(&file)
 }
@@ -167,7 +167,7 @@ impl Temp {
         }
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "无法分配临时文件名",
+            sirius_i18n::t("无法分配临时文件名"),
         ))
     }
 
@@ -183,7 +183,7 @@ impl Temp {
         self.cleanup = false;
         let staged = reader(&self.path)?;
         if (self.identity.is_some() && identity(&staged) != self.identity) || !verify(&staged)? {
-            return Err(bad("临时文件已被替换，取消保存。"));
+            return Err(bad(sirius_i18n::t("临时文件已被替换，取消保存。")));
         }
         self.cleanup = true;
         // The last read of the staged file can take seconds. Check the
@@ -193,7 +193,7 @@ impl Temp {
         if let Some(id) = self.identity
             && identity(&reader(&self.path)?) != Some(id)
         {
-            return Err(bad("发布期间临时文件已被替换，取消保存。"));
+            return Err(bad(sirius_i18n::t("发布期间临时文件已被替换，取消保存。")));
         }
         // MoveFileExW may reject an open destination even with delete sharing.
         drop(destination);
@@ -247,7 +247,7 @@ pub(super) fn checked(
     super::faults::probe(path, "flushed")?;
     file.rewind()?;
     if bytes(&file)? != data {
-        return Err(bad("磁盘写入校验失败"));
+        return Err(bad(sirius_i18n::t("磁盘写入校验失败")));
     }
     #[cfg(test)]
     super::faults::probe(path, "verified")?;
@@ -268,7 +268,7 @@ fn verify_target(path: &Path, target: Target<'_>) -> io::Result<Option<File>> {
         Target::Original(expected) => {
             let f = reader(path)?;
             if bytes(&f)? != expected {
-                return Err(bad("配置被其他程序修改，停止写入"));
+                return Err(bad(sirius_i18n::t("配置被其他程序修改，停止写入")));
             }
             Ok(Some(f))
         }
@@ -278,7 +278,7 @@ fn verify_target(path: &Path, target: Target<'_>) -> io::Result<Option<File>> {
             if copy.file_stem().and_then(|s| s.to_str()) != Some(&format!("damaged-{hash}"))
                 || hash != digest(&reader(copy)?)?
             {
-                return Err(bad("恢复期间配置被外部修改，已停止写入"));
+                return Err(bad(sirius_i18n::t("恢复期间配置被外部修改，已停止写入")));
             }
             Ok(Some(f))
         }
@@ -304,7 +304,7 @@ pub(super) fn quarantine(root: &Path, path: &Path) -> io::Result<PathBuf> {
     let copy = root.join("recovery").join(format!("damaged-{hash}.json"));
     if copy.try_exists()? {
         if digest(&reader(&copy)?)? != hash {
-            return Err(bad("异常配置的保留副本已被修改"));
+            return Err(bad(sirius_i18n::t("异常配置的保留副本已被修改")));
         }
         return Ok(copy);
     }
@@ -315,7 +315,7 @@ pub(super) fn quarantine(root: &Path, path: &Path) -> io::Result<PathBuf> {
     output.sync_all()?;
     output.rewind()?;
     if digest(&output)? != hash || digest(&reader(path)?)? != hash {
-        return Err(bad("保留异常配置时源文件发生变化"));
+        return Err(bad(sirius_i18n::t("保留异常配置时源文件发生变化")));
     }
     drop(output);
     temp.publish(

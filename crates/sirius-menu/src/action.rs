@@ -28,7 +28,7 @@ impl Action {
     /// The classic entry has a neutral label and sends just its stable ID.
     /// A dynamic label carries the exact bit from when its menu was opened.
     pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Self, String> {
-        let invalid = "无效的桌面菜单请求";
+        let invalid = sirius_i18n::t("无效的桌面菜单请求");
         let id = args
             .next()
             .filter(|s| s.len() == 1)

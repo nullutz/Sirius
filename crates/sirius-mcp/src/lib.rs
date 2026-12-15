@@ -44,7 +44,7 @@ pub fn run_stdio() -> io::Result<()> {
             input.skip_until(b'\n')?;
         }
         let response = if line.len() > MAX_FRAME {
-            rpc::error(&Value::Null, -32600, "请求超过 1 MiB")
+            rpc::error(&Value::Null, -32600, sirius_i18n::t("请求超过 1 MiB"))
         } else if let Ok(value) = serde_json::from_slice(&line) {
             let Some(reply) = rt.block_on(rpc::dispatch(rpc::Transport::Stdio, value)) else {
                 continue;

@@ -52,19 +52,24 @@ fn kind(entry: &Entry) -> &'static str {
 
 fn group<'a>(live: &'a Workspace, id: &Value, title: &Value) -> Result<Option<&'a Panel>, String> {
     let panel = if let Some(id) = id.as_u64() {
-        live.panel(id).ok_or("找不到指定面板")?
+        live.panel(id).ok_or(tr("找不到指定面板"))?
     } else if let Some(title) = title.as_str() {
-        let mut found = live.panels.iter().filter(|p| p.title == title);
-        let panel = found.next().ok_or("找不到指定面板")?;
+        // Existing scripts can still use the original built-in names. Never
+        // silently select a panel when a localized label collides with a custom name.
+        let mut found = live
+            .panels
+            .iter()
+            .filter(|p| p.title == title || p.display_title() == title);
+        let panel = found.next().ok_or(tr("找不到指定面板"))?;
         if found.next().is_some() {
-            return Err("面板重名，请改用面板 ID".into());
+            return Err(tr("面板重名，请改用面板 ID").into());
         }
         panel
     } else {
         return Ok(None);
     };
     if !live.group(panel.id) {
-        return Err("仅支持内置和虚拟分组，不能整理文件夹镜像或卡片".into());
+        return Err(tr("仅支持内置和虚拟分组，不能整理文件夹镜像或卡片").into());
     }
     Ok(Some(panel))
 }
@@ -106,7 +111,7 @@ impl Index {
             if panel.is_some_and(|p| p.id != id) {
                 continue;
             }
-            let p = self.live.panel(id).ok_or("找不到分组")?;
+            let p = self.live.panel(id).ok_or(tr("找不到分组"))?;
             for (position, row) in rows.iter().enumerate() {
                 let entry = &row.entry;
                 // Missing pins may come from an imported document. Never
@@ -131,7 +136,7 @@ impl Index {
                 }
                 let mut item = json!({
                     "name":entry.name, "item_id":self.item_id(entry), "kind":kind(entry),
-                    "panel_id":id, "panel_title":p.title, "pinned":row.pinned,
+                    "panel_id":id, "panel_title":p.display_title(), "pinned":row.pinned,
                     "position":position, "assigned":row.assigned,
                     "missing":row.missing, "desktop":row.desktop,
                     "shared":self.live.spaces.shared.contains(&id)
@@ -166,18 +171,18 @@ impl Index {
     fn change(&self, a: &Value, tool: &str) -> Result<Outcome, String> {
         let live = &self.live;
         if a["workspace_id"].as_u64() != Some(live.spaces.id) {
-            return Err("工作空间已改变，请重新查询图标".into());
+            return Err(tr("工作空间已改变，请重新查询图标").into());
         }
         if live.locked {
-            return Err("布局已锁定".into());
+            return Err(tr("布局已锁定").into());
         }
-        let preview = a["preview"].as_bool().ok_or("缺少 preview")?;
-        let items = a["items"].as_array().ok_or("缺少 items")?;
+        let preview = a["preview"].as_bool().ok_or(tr("缺少 preview"))?;
+        let items = a["items"].as_array().ok_or(tr("缺少 items"))?;
         // Index only requested names. Resolve the entire batch against one
         // immutable view, including swaps and mixed destination panels.
         let mut names = HashMap::new();
         for item in items {
-            names.insert(item["name"].as_str().ok_or("缺少图标名")?, Vec::new());
+            names.insert(item["name"].as_str().ok_or(tr("缺少图标名"))?, Vec::new());
         }
         for (&id, rows) in &self.rows {
             for row in rows {
@@ -197,46 +202,46 @@ impl Index {
             let index = i + 1;
             let from = group(live, &item["source_panel_id"], &item["source_panel_title"])?;
             let wanted = item["item_id"].as_str();
-            let hits = &names[item["name"].as_str().ok_or("缺少图标名")?];
+            let hits = &names[item["name"].as_str().ok_or(tr("缺少图标名"))?];
             let mut matching = hits.iter().filter(|(id, row)| {
                 from.is_none_or(|p| p.id == *id)
                     && wanted.is_none_or(|w| w == self.item_id(&row.entry))
             });
             let &(source, row) = matching.next().ok_or_else(|| {
-                format!("第 {index} 项没有精确匹配的图标，请用 search_desktop_items 重新查询")
+                tf!("第 {index} 项没有精确匹配的图标，请用 search_desktop_items 重新查询")
             })?;
             if matching.next().is_some() {
-                return Err(format!(
+                return Err(tf!(
                     "第 {index} 项有重名图标，请指定 source_panel_id 或 item_id"
                 ));
             }
             if row.missing || !seen.insert(&row.entry.path) {
-                return Err(format!("第 {index} 项已失效或重复选择"));
+                return Err(tf!("第 {index} 项已失效或重复选择"));
             }
             let target = match tool {
                 "move_desktop_items" => Some(
                     group(live, &item["target_panel_id"], &item["target_panel_title"])?
-                        .ok_or("缺少目标分组")?,
+                        .ok_or(tr("缺少目标分组"))?,
                 ),
                 "reset_desktop_items" if !row.assigned => {
-                    return Err(format!("第 {index} 项没有手工归组"));
+                    return Err(tf!("第 {index} 项没有手工归组"));
                 }
                 "reset_desktop_items" if !row.desktop => None,
                 "reset_desktop_items" => Some(
                     self.automatic_panel(&rules, &row.entry)
-                        .ok_or("没有可用的自动分组")?,
+                        .ok_or(tr("没有可用的自动分组"))?,
                 ),
-                "pin_desktop_items" if row.pinned => return Err(format!("第 {index} 项已置顶")),
+                "pin_desktop_items" if row.pinned => return Err(tf!("第 {index} 项已置顶")),
                 "unpin_desktop_items" if !row.pinned => {
-                    return Err(format!("第 {index} 项尚未置顶"));
+                    return Err(tf!("第 {index} 项尚未置顶"));
                 }
                 "pin_desktop_items" | "unpin_desktop_items" | "reorder_desktop_items" => {
                     live.panel(source)
                 }
-                _ => return Err("不支持的图标操作".into()),
+                _ => return Err(tr("不支持的图标操作").into()),
             };
             if live.panel(source).is_none_or(|p| p.locked) || target.is_some_and(|p| p.locked) {
-                return Err(format!("第 {index} 项的来源或目标面板已锁定"));
+                return Err(tf!("第 {index} 项的来源或目标面板已锁定"));
             }
             let dest = target.map(|p| p.id);
             report.push(json!({
@@ -278,19 +283,19 @@ impl Index {
             match (pins.get(&entry.path), row.assigned) {
                 (Some(Some(idx)), true) if live.pins[*idx].panel == source => {}
                 (None, false) => {}
-                _ => return Err("引用存在冲突，请先在本机核对失效或重复的引用".into()),
+                _ => return Err(tr("引用存在冲突，请先在本机核对失效或重复的引用").into()),
             }
             match tool {
                 "pin_desktop_items" | "unpin_desktop_items" => {
                     next.panels
                         .iter_mut()
                         .find(|p| p.id == source)
-                        .ok_or("面板不可用")?
+                        .ok_or(tr("面板不可用"))?
                         .set_top(&row.entry, tool == "pin_desktop_items");
                 }
                 "reset_desktop_items" => resets.entry(source).or_default().push(row.entry.clone()),
                 _ => moves
-                    .entry(dest.ok_or("缺少目标分组")?)
+                    .entry(dest.ok_or(tr("缺少目标分组"))?)
                     .or_default()
                     .push(Insertion {
                         entry,
@@ -330,7 +335,7 @@ impl Index {
             next.reset_items(id, &items);
         }
         for (id, mut rows) in after {
-            next.panel(id).ok_or("面板不可用")?.sort_rows(&mut rows);
+            next.panel(id).ok_or(tr("面板不可用"))?.sort_rows(&mut rows);
             for (position, row) in rows.iter().enumerate() {
                 if let Some(&i) = selected.get(&row.entry.path) {
                     report[i]["position"] = position.into();
@@ -342,7 +347,7 @@ impl Index {
         if preview {
             next.publish_shared()?;
             if !next.valid() {
-                return Err("操作超出工作空间限制".into());
+                return Err(tr("操作超出工作空间限制").into());
             }
         }
         Ok(Outcome {
@@ -361,7 +366,7 @@ impl App {
         receipt: Option<(String, String)>,
     ) -> Result<Option<Value>, String> {
         if !self.ready || self.drag.is_some() {
-            return Err("请等待桌面索引和拖动完成后重新查询".into());
+            return Err(tr("请等待桌面索引和拖动完成后重新查询").into());
         }
         let base = self.session.live.clone();
         let revision = self.revision;
@@ -369,7 +374,7 @@ impl App {
         let mut rows = BTreeMap::new();
         for panel in &base.panels {
             if base.group(panel.id) {
-                let canvas = self.panels.get(&panel.id).ok_or("面板索引不完整")?;
+                let canvas = self.panels.get(&panel.id).ok_or(tr("面板索引不完整"))?;
                 rows.insert(panel.id, canvas.rows.clone());
             }
         }
@@ -401,17 +406,17 @@ impl App {
                         || revision != app.revision
                         || !Arc::ptr_eq(&base, &app.session.live)
                     {
-                        return Err("图标索引或工作空间发生变化，请重新查询".into());
+                        return Err(tr("图标索引或工作空间发生变化，请重新查询").into());
                     }
                     let Outcome { data, edit } = result?;
                     if let Some(next) = edit {
-                        let receipt = receipt.ok_or("缺少写入信息")?;
+                        let receipt = receipt.ok_or(tr("缺少写入信息"))?;
                         app.check_editable()?;
                         if app.save_error || app.control.in_flight() {
-                            return Err("有操作尚未保存，请稍后重试".into());
+                            return Err(tr("有操作尚未保存，请稍后重试").into());
                         }
                         if !app.session.commit(&base, next)? {
-                            return Err("没有可提交的图标变更".into());
+                            return Err(tr("没有可提交的图标变更").into());
                         }
                         app.record_write(&tool, base, receipt, call.channel.clone(), data);
                     } else {

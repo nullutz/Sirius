@@ -2,6 +2,7 @@
 //! both the DirectComposition visual and the software layered bitmap. No nested
 //! message loop and no borrowed App pointer are passed to a window procedure.
 use super::*;
+use sirius_i18n::t as tr;
 use std::{cell::Cell, ptr::null, rc::Rc};
 use windows_sys::{
     Win32::UI::{
@@ -308,7 +309,7 @@ impl Editor {
             let edit = CreateWindowExW(
                 0,
                 w!("EDIT"),
-                wide(&p.cfg.title).as_ptr(),
+                wide(p.cfg.display_title()).as_ptr(),
                 WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL as u32,
                 0,
                 0,
@@ -354,7 +355,7 @@ impl Editor {
                 || SetWindowSubclass(host, Some(subclass), 1, data) == 0
                 || SetWindowSubclass(edit, Some(subclass), 1, data) == 0
             {
-                return Err("无法初始化标题编辑框".into());
+                return Err(tr("无法初始化标题编辑框").into());
             }
             SendMessageW(edit, EM_SETLIMITTEXT, MAX_NAME, 0);
             SendMessageW(
@@ -369,7 +370,7 @@ impl Editor {
                 SetForegroundWindow(host);
                 SetFocus(edit);
                 if GetFocus() != edit {
-                    return Err("无法获得标题输入焦点".into());
+                    return Err(tr("无法获得标题输入焦点").into());
                 }
             }
             SendMessageW(edit, EM_SETSEL, 0, -1);
@@ -452,14 +453,14 @@ impl App {
     /// Uses only the process's own hidden windows and local message handlers.
     pub fn test_rename(&mut self, id: Id) -> Result<(), String> {
         if !self.diagnostic {
-            return Err("重命名检查需要诊断模式".into());
+            return Err(tr("重命名检查需要诊断模式").into());
         }
         let editor = |app: &App| {
             app.panels[&id]
                 .editor
                 .as_ref()
                 .map(|e| e.events.edit)
-                .ok_or_else(|| "未创建原地编辑框".to_owned())
+                .ok_or_else(|| tr("未创建原地编辑框").to_owned())
         };
         let original = self.panels[&id].cfg.title.clone();
         let rect = self.panels[&id].rect;
@@ -475,14 +476,14 @@ impl App {
             || self.revision != rev
             || self.panels[&id].editor.is_some()
         {
-            return Err("取消标题拖动不应进入编辑或更改布局".into());
+            return Err(tr("取消标题拖动不应进入编辑或更改布局").into());
         }
         self.input(id, WM_LBUTTONDOWN, 0, click);
         self.input(id, WM_LBUTTONUP, 0, click + 1);
         let edit = editor(self)?;
         unsafe {
             if IsWindowVisible(edit) != 0 {
-                return Err("诊断编辑框不应可见".into());
+                return Err(tr("诊断编辑框不应可见").into());
             }
             SetWindowTextW(edit, wide("  项目文档🌟  ").as_ptr());
             #[cfg(test)]
@@ -499,7 +500,7 @@ impl App {
             || self.revision != rev + 1
             || self.panels[&id].rect != rect
         {
-            return Err("单击标题或中文提交检查失败".into());
+            return Err(tr("单击标题或中文提交检查失败").into());
         }
         self.command(6);
         let rev = self.revision;
@@ -515,7 +516,7 @@ impl App {
                 || self.revision != rev
                 || self.panels[&id].editor.is_some()
             {
-                return Err("取消或空标题不应修改分组".into());
+                return Err(tr("取消或空标题不应修改分组").into());
             }
         }
         self.begin_rename(id);
@@ -526,7 +527,7 @@ impl App {
         }
         self.rename_command(id, FINISH, edit as isize);
         if self.panels[&id].cfg.title != "失焦提交" {
-            return Err("标题失焦提交失败".into());
+            return Err(tr("标题失焦提交失败").into());
         }
         self.command(6);
         Ok(())
@@ -576,7 +577,9 @@ impl App {
         };
         let how = editor.events.done.get().unwrap_or(End::Blur);
         let update = if matches!(how, End::Enter | End::Blur) {
-            editor.value().and_then(|v| title(&v, &panel.cfg.title))
+            editor
+                .value()
+                .and_then(|v| title(&v, panel.cfg.display_title()))
         } else {
             None
         };

@@ -48,7 +48,10 @@ fn child(
     options: u32,
 ) -> io::Result<File> {
     if !leaf(name) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "非法文件名"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            tr("非法文件名"),
+        ));
     }
     let mut utf16: Vec<_> = name.encode_utf16().collect();
     let n = (utf16.len() * 2) as u16;
@@ -126,7 +129,7 @@ impl Identity {
 pub(super) fn identity(file: &File) -> Result<Identity> {
     let info: FILE_ID_INFO = checked(file, FileIdInfo)?;
     if info.FileId.Identifier == [0; 16] || info.VolumeSerialNumber == 0 {
-        return Err("文件系统未提供稳定标识".into());
+        return Err(tr("文件系统未提供稳定标识").into());
     }
     Ok(Identity {
         volume: info.VolumeSerialNumber,
@@ -149,10 +152,10 @@ fn actual(file: &File) -> Result<String> {
             return Err(fail());
         }
         if n < buf.len() {
-            return String::from_utf16(&buf[..n]).map_err(|_| "文件路径编码无效".into());
+            return String::from_utf16(&buf[..n]).map_err(|_| tr("文件路径编码无效").into());
         }
         if n > 32768 {
-            return Err("路径过长".into());
+            return Err(tr("路径过长").into());
         }
         buf.resize(n + 1, 0);
     }
@@ -161,7 +164,7 @@ fn actual(file: &File) -> Result<String> {
 fn no_reparse(file: &File) -> Result<FILE_BASIC_INFO> {
     let info: FILE_BASIC_INFO = checked(file, FileBasicInfo)?;
     if info.FileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE) != 0 {
-        return Err("拒绝重定向、链接或离线文件".into());
+        return Err(tr("拒绝重定向、链接或离线文件").into());
     }
     Ok(info)
 }
@@ -182,7 +185,7 @@ impl Directory {
             unsafe { GetDriveTypeW(letters.as_ptr()) },
             DRIVE_FIXED | DRIVE_REMOVABLE
         ) {
-            return Err("仅允许本地磁盘".into());
+            return Err(tr("仅允许本地磁盘").into());
         }
         let root = OpenOptions::new()
             .access_mode(DIRECTORY)
@@ -196,7 +199,7 @@ impl Directory {
             || !volume.ends_with(r"}\")
             || volume[4..].matches('\\').count() != 1
         {
-            return Err("拒绝映射盘符或非本地目录".into());
+            return Err(tr("拒绝映射盘符或非本地目录").into());
         }
         let mut dir = Self {
             ids: vec![identity(&root)?],
@@ -219,14 +222,14 @@ impl Directory {
                 },
                 nt::FILE_DIRECTORY_FILE,
             )
-            .map_err(|e| format!("目录不可用或存在路径重定向（{e}）"))?;
+            .map_err(|e| tf!("目录不可用或存在路径重定向（{e}）"))?;
             no_reparse(&opened)?;
             if !dir.path.ends_with('\\') {
                 dir.path.push('\\');
             }
             dir.path.push_str(name);
             if !actual(&opened)?.eq_ignore_ascii_case(&dir.path) {
-                return Err("目录名称不一致，拒绝短名称或重定向路径".into());
+                return Err(tr("目录名称不一致，拒绝短名称或重定向路径").into());
             }
             dir.ids.push(identity(&opened)?);
             dir.chain.push(opened);
@@ -253,7 +256,7 @@ impl Directory {
                 Ok(true)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(format!("无法验证目标文件（{e}）")),
+            Err(e) => Err(tf!("无法验证目标文件（{e}）")),
         }
     }
     pub fn file(&self, name: &str, mode: Mode) -> Result<File> {
@@ -275,7 +278,7 @@ impl Directory {
             disposition,
             nt::FILE_NON_DIRECTORY_FILE,
         )
-        .map_err(|e| format!("文件不可用或正被占用（{e}）"))?;
+        .map_err(|e| tf!("文件不可用或正被占用（{e}）"))?;
         if matches!(mode, Mode::Metadata) {
             // The user may set read-only after a move. This lookup never
             // requests file data, write or delete access.
@@ -284,13 +287,13 @@ impl Directory {
             check_file(&file)?;
         }
         if !actual(&file)?.eq_ignore_ascii_case(&format!("{}\\{}", self.path, name)) {
-            return Err("拒绝文件短名称或重定向".into());
+            return Err(tr("拒绝文件短名称或重定向").into());
         }
         Ok(file)
     }
     pub fn rename(&self, file: &File, name: &str) -> Result<()> {
         if !leaf(name) {
-            return Err("非法目标名称".into());
+            return Err(tr("非法目标名称").into());
         }
         let utf16 = name.encode_utf16().collect::<Vec<_>>();
         let bytes = utf16.len() * 2;
@@ -315,7 +318,7 @@ impl Directory {
                 size as u32,
                 nt::FileRenameInformation,
             ))
-            .map_err(|e| format!("移动失败，目标可能已被占用（{e}）"))
+            .map_err(|e| tf!("移动失败，目标可能已被占用（{e}）"))
         }
     }
 }
@@ -334,7 +337,7 @@ pub(super) enum Mode {
 pub(super) fn check_file(file: &File) -> Result<FILE_BASIC_INFO> {
     let info = ordinary_file(file)?;
     if info.FileAttributes & FILE_ATTRIBUTE_READONLY != 0 {
-        return Err("拒绝移动只读文件".into());
+        return Err(tr("拒绝移动只读文件").into());
     }
     Ok(info)
 }
@@ -345,11 +348,11 @@ fn ordinary_file(file: &File) -> Result<FILE_BASIC_INFO> {
         & (FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_ENCRYPTED | FILE_ATTRIBUTE_DIRECTORY)
         != 0
     {
-        return Err("拒绝系统文件、目录或加密文件".into());
+        return Err(tr("拒绝系统文件、目录或加密文件").into());
     }
     let std: FILE_STANDARD_INFO = checked(file, FileStandardInfo)?;
     if std.NumberOfLinks != 1 || std.DeletePending {
-        return Err("拒绝硬链接或待删除文件".into());
+        return Err(tr("拒绝硬链接或待删除文件").into());
     }
     Ok(info)
 }
@@ -383,10 +386,10 @@ pub(super) fn simple_stream(file: &File) -> Result<()> {
                 size_of_val(&ea) as u32,
                 nt::FileEaInformation,
             ))
-            .map_err(|e| format!("无法核对文件扩展属性（{e}）"))?;
+            .map_err(|e| tf!("无法核对文件扩展属性（{e}）"))?;
         }
         if ea.EaSize != 0 {
-            return Err("跨卷移动不支持带扩展属性的文件".into());
+            return Err(tr("跨卷移动不支持带扩展属性的文件").into());
         }
     }
     if flags & FILE_NAMED_STREAMS == 0 {
@@ -402,19 +405,19 @@ pub(super) fn simple_stream(file: &File) -> Result<()> {
         )
     } == 0
     {
-        return Err(format!("无法排除其他文件数据流（{}）", fail()));
+        return Err(tf!("无法排除其他文件数据流（{}）", fail()));
     }
     let info = unsafe { &*buf.as_ptr().cast::<FILE_STREAM_INFO>() };
     let offset = offset_of!(FILE_STREAM_INFO, StreamName);
     let len = info.StreamNameLength as usize;
     if info.NextEntryOffset != 0 || len != 14 || offset + len > size_of_val(&buf) {
-        return Err("跨卷移动不支持多数据流文件".into());
+        return Err(tr("跨卷移动不支持多数据流文件").into());
     }
     let name = unsafe {
         std::slice::from_raw_parts(buf.as_ptr().cast::<u8>().add(offset).cast::<u16>(), len / 2)
     };
     if !name.iter().copied().eq("::$DATA".encode_utf16()) {
-        return Err("跨卷移动不支持多数据流文件".into());
+        return Err(tr("跨卷移动不支持多数据流文件").into());
     }
     Ok(())
 }
@@ -466,7 +469,7 @@ pub(super) fn retire(
         )
     } == 0
     {
-        return Err(format!("目标已校验，源文件仍保留（{}）", fail()));
+        return Err(tf!("目标已校验，源文件仍保留（{}）", fail()));
     }
     drop(source);
     Ok(())
@@ -514,7 +517,7 @@ impl Stamp {
             || self.modified != info.LastWriteTime
             || self.attributes != info.FileAttributes
         {
-            return Err("文件身份或属性在复核后发生变化，已停止移动".into());
+            return Err(tr("文件身份或属性在复核后发生变化，已停止移动").into());
         }
         Ok(())
     }

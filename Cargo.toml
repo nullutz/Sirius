@@ -3,12 +3,13 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "2.5.0+20"
+version = "2.6.0+21"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
 
 [workspace.dependencies]
+sirius-i18n = { path = "crates/sirius-i18n" }
 windows = "0.101.0"
 windows-core = "0.101.0"
 taffy = "0.16.1"

@@ -54,36 +54,37 @@ impl Control {
         approve: impl FnOnce(&str) -> bool,
     ) -> Result<(), String> {
         if self.workflow_target(w) != target || self.in_flight() {
-            return Err("工作空间或授权状态已改变，请重新选择模板。".into());
+            return Err(tr("工作空间或授权状态已改变，请重新选择模板。").into());
         }
         if !template.valid() {
-            return Err("模板无效或没有绑定任何动作。".into());
+            return Err(tr("模板无效或没有绑定任何动作。").into());
         }
         let space = w.spaces.id;
-        let mut review = format!(
+        let mut review = tf!(
             "当前工作空间　{}\n\n套用后将替换以下两项事件绑定，取消该空间尚未处理的提示。只在本次运行有效。\n",
             w.spaces.name
         );
         for (checklist, event, next) in [
-            (false, "进入工作空间", &template.on_enter),
-            (true, "完成整张清单", &template.on_checklist_complete),
+            (false, tr("进入工作空间"), &template.on_enter),
+            (true, tr("完成整张清单"), &template.on_checklist_complete),
         ] {
             let prior = self
                 .workflows
                 .get(&(space, checklist))
-                .map_or("无操作", String::as_str);
+                .map_or(tr("无操作"), String::as_str);
             review.push_str(&format!("\n{event}　{prior} → "));
             if let Some(id) = next {
                 let action = self
                     .actions
                     .get(id)
-                    .ok_or_else(|| format!("请先注册动作「{id}」。"))?;
+                    .ok_or_else(|| tf!("请先注册动作「{id}」。"))?;
                 review.push_str(&format!("{id}\n{}\n", action.label()));
             } else {
-                review.push_str("无操作\n");
+                review.push_str(tr("无操作"));
+                review.push('\n');
             }
         }
-        review.push_str("\n套用模板不会启动程序。以后每次启动仍需在本机确认。");
+        review.push_str(tr("\n套用模板不会启动程序。以后每次启动仍需在本机确认。"));
         if approve(&review) {
             self.bind_workflow((space, false), template.on_enter);
             self.bind_workflow((space, true), template.on_checklist_complete);
@@ -98,7 +99,7 @@ impl App {
         if !recipe.valid() || self.diagnostic {
             return;
         }
-        let Some(name) = prompt("模板文件名（只保存事件和动作 ID）", "工作流")
+        let Some(name) = prompt(tr("模板文件名（只保存事件和动作 ID）"), tr("工作流"))
         else {
             return;
         };
@@ -107,19 +108,21 @@ impl App {
                 .chars()
                 .all(|ch| ch.is_alphanumeric() || matches!(ch, ' ' | '_' | '-'))
         {
-            return error("名称限 64 个字符，请使用文字、数字、空格、下划线或连字符。");
+            return error(tr(
+                "名称限 64 个字符，请使用文字、数字、空格、下划线或连字符。",
+            ));
         }
         let Some(dir) = pick(true) else { return };
         let dest = dir.join(format!("Sirius-Workflow-{name}.json"));
         self.worker(
             move || {
                 sirius_storage::export(&dest, 1, &recipe)
-                    .map_err(|e| format!("无法保存模板，未覆盖已有文件。\n{e}"))?;
+                    .map_err(|e| tf!("无法保存模板，未覆盖已有文件。\n{e}"))?;
                 Ok(dest)
             },
             |app, result| match result {
                 Ok(path) => {
-                    if confirm(&format!(
+                    if confirm(&tf!(
                         "工作流模板已保存。\n{}\n\n在文件资源管理器中定位？",
                         path.display()
                     )) {
@@ -139,8 +142,9 @@ impl App {
         self.control.moving = true;
         self.worker(
             move || {
-                sirius_storage::import::<Template>(&file)
-                    .map_err(|_| "无法读取工作流模板，请检查文件类型、版本和校验码。".to_string())
+                sirius_storage::import::<Template>(&file).map_err(|_| {
+                    tr("无法读取工作流模板，请检查文件类型、版本和校验码。").to_string()
+                })
             },
             move |app, result| {
                 app.control.moving = false;
@@ -163,26 +167,26 @@ impl App {
             return;
         }
         if target != self.control.workflow_target(self.state()) {
-            return error("工作空间或授权状态已改变，请重新选择模板。");
+            return error(tr("工作空间或授权状态已改变，请重新选择模板。"));
         }
         // When a name is not registered here, only offer live, locally
         // authorized alternatives. Dismissing either menu cancels both slots.
         let ids = self.control.actions.keys().cloned().collect::<Vec<_>>();
         for (event, slot) in [
-            ("进入工作空间", &mut recipe.on_enter),
-            ("完成整张清单", &mut recipe.on_checklist_complete),
+            (tr("进入工作空间"), &mut recipe.on_enter),
+            (tr("完成整张清单"), &mut recipe.on_checklist_complete),
         ] {
             let Some(id) = slot else { continue };
             if ids.contains(id) {
                 continue;
             }
             if ids.is_empty() {
-                return error("请先在「L4　已授权动作」注册本次会话要使用的动作。");
+                return error(tr("请先在「L4　已授权动作」注册本次会话要使用的动作。"));
             }
             let menu = Menu::new();
             menu.item(
                 0,
-                &format!("{event}　「{id}」未授权，请选择替代动作"),
+                &tf!("{event}　「{id}」未授权，请选择替代动作"),
                 false,
                 false,
             );
@@ -191,8 +195,8 @@ impl App {
                 menu.add(1 + i, name);
             }
             menu.line();
-            menu.add(100, "不绑定此事件");
-            menu.add(101, "取消套用");
+            menu.add(100, tr("不绑定此事件"));
+            menu.add(101, tr("取消套用"));
             match menu.show(self.owner) {
                 100 => *slot = None,
                 n @ 1..=64 => *slot = Some(ids[n - 1].clone()),
@@ -202,7 +206,7 @@ impl App {
         if let Err(e) = self
             .control
             .apply_template(&self.session.live, target, recipe, |text| {
-                win::review("核对工作流与本机动作", text, Some("套用模板"))
+                win::review(tr("核对工作流与本机动作"), text, Some(tr("套用模板")))
             })
         {
             error(&e);

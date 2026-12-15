@@ -18,6 +18,7 @@ pub(super) struct Fonts {
     heading: HFONT,
     brand: HFONT,
     note: HFONT,
+    compact: HFONT,
 }
 impl Fonts {
     pub fn new(dpi: i32) -> Self {
@@ -36,7 +37,12 @@ impl Fonts {
                 0,
                 CLEARTYPE_QUALITY as _,
                 0,
-                w!("Microsoft YaHei UI"),
+                match current() {
+                    Language::ZhCn => w!("Microsoft YaHei UI"),
+                    Language::ZhTw => w!("Microsoft JhengHei UI"),
+                    Language::Ja => w!("Yu Gothic UI"),
+                    _ => w!("Segoe UI"),
+                },
             )
         };
         Self {
@@ -45,6 +51,7 @@ impl Fonts {
             heading: font(15, 600),
             brand: font(19, 650),
             note: font(13, 400),
+            compact: font(12, 400),
         }
     }
     pub fn scale(&self, v: i32) -> i32 {
@@ -54,7 +61,7 @@ impl Fonts {
 impl Drop for Fonts {
     fn drop(&mut self) {
         unsafe {
-            for font in [self.body, self.heading, self.brand, self.note] {
+            for font in [self.body, self.heading, self.brand, self.note, self.compact] {
                 DeleteObject(font);
             }
         }
@@ -111,22 +118,46 @@ impl Painter<'_> {
     }
     fn text(&self, text: &str, mut bounds: RECT, font: HFONT, rgb: u32, align: u32) {
         let mut str = wide(text);
+        let mut flags = DT_NOPREFIX | DT_END_ELLIPSIS | align;
+        if current() == Language::Ar && !text.is_ascii() {
+            flags |= DT_RTLREADING;
+            if align & DT_CENTER == 0 {
+                flags |= DT_RIGHT;
+            }
+        }
         unsafe {
             let old = SelectObject(self.dc, font);
             SetTextColor(self.dc, color(rgb));
             SetBkMode(self.dc, TRANSPARENT as _);
-            DrawTextW(
-                self.dc,
-                str.as_mut_ptr(),
-                -1,
-                &mut bounds,
-                DT_NOPREFIX | DT_END_ELLIPSIS | align,
-            );
+            // A translated label can need a second line. Measure with the
+            // actual font and DPI, keeping common one-line labels centered.
+            if flags & DT_WORDBREAK != 0 {
+                let available = bounds.bottom - bounds.top;
+                for candidate in [font, self.f.note, self.f.compact] {
+                    SelectObject(self.dc, candidate);
+                    let mut measured = bounds;
+                    DrawTextW(
+                        self.dc,
+                        str.as_mut_ptr(),
+                        -1,
+                        &mut measured,
+                        (flags & !DT_END_ELLIPSIS) | DT_CALCRECT,
+                    );
+                    let height = measured.bottom - measured.top;
+                    if height <= available
+                        && measured.right - measured.left <= bounds.right - bounds.left
+                    {
+                        bounds.top += (available - height) / 2;
+                        break;
+                    }
+                }
+            }
+            DrawTextW(self.dc, str.as_mut_ptr(), -1, &mut bounds, flags);
             SelectObject(self.dc, old);
         }
     }
     fn line(&self, text: &str, b: BoxRect, font: HFONT, rgb: u32) {
-        self.text(text, self.rect(b), font, rgb, DT_SINGLELINE | DT_VCENTER);
+        self.text(text, self.rect(b), font, rgb, DT_WORDBREAK);
     }
     fn note(&self, text: &str, b: BoxRect) {
         self.line(text, b, self.f.note, MUTED);
@@ -159,13 +190,14 @@ impl Painter<'_> {
         self.line("Sirius Workspace", [68, 10, 262, 42], f.brand, INK);
         match s.page {
             APPEARANCE => {
-                self.line("当前面板", [24, 80, 82, 38], f.body, INK);
+                self.line(t("当前面板"), [24, 80, 104, 38], f.body, INK);
                 self.card([24, 134, 371, 300]);
-                self.heading("主题色", 47, 148);
+                if s.hex_invalid {
+                    self.line(t("请输入六位色值"), [44, 148, 178, 28], f.note, ALERT);
+                } else {
+                    self.line(t("主题色"), [44, 148, 178, 28], f.heading, INK);
+                }
                 if let Some(look) = s.look {
-                    if s.hex_invalid {
-                        self.line("请输入六位色值", [110, 148, 112, 28], f.note, ALERT);
-                    }
                     self.shape([227, 151, 27, 24], look.accent, LINE, 5);
                     let border = if s.hex_invalid {
                         ALERT
@@ -178,16 +210,16 @@ impl Painter<'_> {
                 }
                 self.card([413, 134, 379, 300]);
                 let values = s.look.map_or([0; 3], Look::values);
-                for (i, (title, n)) in ["不透明度", "图标大小", "面板圆角"]
+                for (i, (title, n)) in [t("不透明度"), t("图标大小"), t("面板圆角")]
                     .into_iter()
                     .zip(values)
                     .enumerate()
                 {
                     let y = 148 + i as i32 * 92;
-                    self.heading(title, 436, y);
+                    self.line(title, [436, y, 132, 28], f.heading, INK);
                     let value = if i == 0 {
                         if s.power {
-                            "低功耗下固定为 100%".into()
+                            t("低功耗下固定为 100%").into()
                         } else {
                             format!("{n}%")
                         }
@@ -196,10 +228,10 @@ impl Painter<'_> {
                     };
                     self.text(
                         &value,
-                        self.rect([566, y, 202, 28]),
+                        self.rect([572, y, 196, 28]),
                         f.heading,
                         if i == 0 && s.power { MUTED } else { BLUE },
-                        DT_SINGLELINE | DT_VCENTER | DT_RIGHT,
+                        DT_WORDBREAK | DT_RIGHT,
                     );
                     if i < 2 {
                         self.shape([436, y + 76, 333, 1], SURFACE, SURFACE, 0);
@@ -208,13 +240,13 @@ impl Painter<'_> {
             }
             SYSTEM => {
                 self.card([24, 82, 768, 153]);
-                self.heading("渲染与性能", 44, 94);
+                self.line(t("渲染与性能"), [44, 94, 226, 28], f.heading, INK);
                 self.text(
                     s.frosted,
-                    self.rect([168, 94, 604, 28]),
+                    self.rect([278, 87, 494, 42]),
                     f.note,
                     MUTED,
-                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
+                    DT_RIGHT | DT_WORDBREAK,
                 );
                 self.text(
                     &s.backend,
@@ -224,20 +256,32 @@ impl Painter<'_> {
                     DT_WORDBREAK,
                 );
                 self.card([24, 251, 768, 183]);
-                self.heading("系统集成", 44, 264);
+                self.heading(t("系统集成"), 44, 264);
                 self.note(&s.keys, [44, 348, 728, 26]);
-                self.note(s.desktop, [44, 382, 590, 30]);
+                self.text(
+                    s.desktop,
+                    self.rect([44, 380, 590, 46]),
+                    f.note,
+                    MUTED,
+                    DT_WORDBREAK,
+                );
             }
             BACKUPS => {
                 self.card([24, 82, 768, 133]);
-                self.heading("工作区快照", 44, 96);
+                self.heading(t("工作区快照"), 44, 96);
                 self.note(
-                    "快照包含分组、规则、布局和本地文件路径。请妥善保管。",
+                    t("快照包含分组、规则、布局和本地文件路径。请妥善保管。"),
                     [44, 178, 725, 28],
                 );
                 self.card([24, 230, 768, 204]);
-                self.heading("显示器与分类", 44, 244);
-                self.note(&s.status, [44, 333, 728, 28]);
+                self.heading(t("显示器与分类"), 44, 244);
+                self.text(
+                    &s.status,
+                    self.rect([44, 329, 728, 39]),
+                    f.note,
+                    MUTED,
+                    DT_WORDBREAK,
+                );
                 self.text(
                     &s.screens,
                     self.rect([44, 368, 728, 54]),
@@ -249,16 +293,16 @@ impl Painter<'_> {
             _ => {}
         }
         let tip = if s.save_error {
-            "保存遇到问题，请在「布局与备份」中导出快照。".into()
+            t("保存遇到问题，请在「布局与备份」中导出快照。").into()
         } else if s.page == APPEARANCE {
             if s.failed {
-                "面板暂时无法显示。可在「偏好与系统」中重试渲染。".into()
+                t("面板暂时无法显示。可在「偏好与系统」中重试渲染。").into()
             } else if s.hex_focus {
-                "输入六位十六进制色值（如 #4177DD），按回车保存，按 Esc 还原。".into()
+                t("输入六位十六进制色值（如 #4177DD），按回车保存，按 Esc 还原。").into()
             } else if s.shown {
-                "拖动时实时预览，松开后自动保存。可直接输入六位色值。".into()
+                t("拖动时实时预览，松开后自动保存。可直接输入六位色值。").into()
             } else {
-                "此面板当前未显示。更改会保存，在面板显示后生效。".into()
+                t("此面板当前未显示。更改会保存，在面板显示后生效。").into()
             }
         } else if s.page == SYSTEM {
             format!(
@@ -266,13 +310,14 @@ impl Painter<'_> {
                 include_str!("../../../../VERSION").trim_ascii()
             )
         } else {
-            "自动整理只更新引用。原生菜单和外部拖放可更改文件。".into()
+            t("自动整理只更新引用。原生菜单和外部拖放可更改文件。").into()
         };
-        self.line(
+        self.text(
             &tip,
-            [26, 496, 764, 36],
+            self.rect([26, 496, 764, 42]),
             f.note,
             if s.save_error { ALERT } else { MUTED },
+            DT_WORDBREAK,
         );
     }
 }
@@ -372,9 +417,8 @@ pub(super) fn button(item: &DRAWITEMSTRUCT) {
     let mut buf = [0u16; 96];
     let len = unsafe { GetWindowTextW(item.hwndItem, buf.as_mut_ptr(), buf.len() as _) };
     let text = String::from_utf16_lossy(&buf[..len.max(0) as usize]);
-    let is_switch = matches!(id, 11 | 13..=16 | AUTO | FROSTED | LOCAL_ACCESS);
-    let on =
-        is_switch && (text.ends_with('开') || text.ends_with("现代") || text.ends_with("经典"));
+    let switch = scene.info.switches.get(&id);
+    let on = switch.is_some_and(|(_, on)| *on);
     let (bg, edge, ink) = if state & ODS_DISABLED != 0 {
         (SURFACE, LINE, 0x8b98a6)
     } else if id == 26 {
@@ -407,23 +451,12 @@ pub(super) fn button(item: &DRAWITEMSTRUCT) {
             RoundRect(dc, r.left, r.top, r.right, r.bottom, d, d);
             SelectObject(dc, brush);
             SelectObject(dc, pen);
-            if is_switch && let Some((title, value)) = text.split_once("   ") {
+            if let Some((title, _)) = switch {
                 let mut bounds = r;
-                bounds.left += scene.f.scale(14);
-                bounds.right -= scene.f.scale(56);
-                let title = if id == 16 && value != "关" {
-                    format!("{title} · {value}")
-                } else {
-                    title.into()
-                };
-                p.text(
-                    &title,
-                    bounds,
-                    scene.f.body,
-                    ink,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-                );
-                let x = r.right * 96 / scene.f.dpi - 51;
+                bounds.left += scene.f.scale(7);
+                bounds.right -= scene.f.scale(48);
+                p.text(title, bounds, scene.f.body, ink, DT_LEFT | DT_WORDBREAK);
+                let x = r.right * 96 / scene.f.dpi - 46;
                 let toggle = if on && state & ODS_DISABLED == 0 {
                     BLUE
                 } else {
@@ -441,7 +474,7 @@ pub(super) fn button(item: &DRAWITEMSTRUCT) {
                         scene.f.body
                     },
                     ink,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    DT_CENTER | DT_WORDBREAK,
                 );
             }
             if state & ODS_FOCUS != 0 && state & ODS_NOFOCUSRECT == 0 {

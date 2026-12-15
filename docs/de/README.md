@@ -4,7 +4,7 @@
 
 [Projektstartseite](../../README.de.md)
 
-Beginne mit [Installation und erstem Start](guide.md). Die Oberfläche ist auf vereinfachtem Chinesisch. Die Anleitungen verwenden deutsche Übersetzungen der Menüeinträge.
+Beginne mit [Installation und erstem Start](guide.md). Sirius übernimmt die Windows-Anzeigesprache und verwendet sonst Englisch. Unter **Einstellungen → Präferenzen und System → Sprache** stehen acht Sprachen zur Auswahl.
 
 **Du möchtest die Windows-Desktopsymbole wieder sehen?** Drücke **Strg + Alt + R**. Reagiert die Anwendung nicht, folge der [Anleitung zur Wiederherstellung](guide.md#windows-desktopsymbole-wiederherstellen).
 

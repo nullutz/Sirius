@@ -112,7 +112,9 @@ impl MenuSelection {
         let entries = self.0.iter().map(Arc::as_ref).collect::<Vec<_>>();
         let bytes = serde_json::to_vec(&entries)?;
         if bytes.len() > MAX_PAYLOAD {
-            return Err(io::Error::other("选区路径数据超过 1 MiB，请减少选中项。"));
+            return Err(io::Error::other(sirius_i18n::t(
+                "选区路径数据超过 1 MiB，请减少选中项。",
+            )));
         }
         Ok(bytes.into())
     }

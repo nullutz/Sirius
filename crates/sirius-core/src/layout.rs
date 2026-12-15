@@ -287,7 +287,7 @@ impl Layouts {
     /// display sample, never another workspace's binding decisions.
     pub fn match_sample(&self, previous: &Self, sample: &Topology) -> Result<Topology, String> {
         if !sample.valid() {
-            return Err("显示器身份尚未确认".into());
+            return Err(sirius_i18n::t("显示器身份尚未确认").into());
         }
         if self.registry == previous.registry {
             return Ok(sample.clone());

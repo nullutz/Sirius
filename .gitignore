@@ -16,6 +16,14 @@
 /.cargo/credentials
 /.cargo/credentials.toml
 /.cargo/config.local.toml
+/.cargo/config.toml
+/.cargo/config
+/.aws/
+/.ssh/
+/.gnupg/
+/.mcp.json
+/.agents/
+/AGENTS.md
 *.pfx
 *.p12
 *.pem

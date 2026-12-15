@@ -1,4 +1,4 @@
-# Sirius Workspace 2.5.0.20
+# Sirius Workspace 2.6.0.21
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
@@ -10,7 +10,7 @@ Sirius Workspace は、Windows 11 x64 のデスクトップをパネルで整理
 
 ## はじめに
 
-[GitHub Releases](https://github.com/nullutz/Sirius/releases/latest) からインストーラーまたはポータブル版の ZIP をダウンロードします。現在のアプリの表示言語は簡体字中国語です。このガイドではメニュー名を日本語で表記しています。
+[GitHub Releases](https://github.com/nullutz/Sirius/releases/latest) からインストーラーまたはポータブル版の ZIP をダウンロードします。Sirius は Windows の表示言語を使用し、未対応の場合は英語で表示します。**設定 → 環境設定とシステム → 言語** で 8 言語から選べます。
 
 1. インストーラーを実行するか、ポータブル版の ZIP をすべて展開して `sirius-app.exe` を起動します。`sirius-shell.exe`、`sirius-cli.exe`、`sirius-mcp.exe` は同じフォルダーに置いてください。どちらの版も同じ Windows アカウントのプロファイルを使います。
 2. 任意のパネルで **… → 新しいグループ** を選択します。タイトルをクリックして名前を変更します。アイコンを挿入位置の線までドラッグすると並べ替えができ、タイトルバーをドラッグするとパネルが移動します。

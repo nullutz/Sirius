@@ -98,6 +98,33 @@ const TIMER_SETTLED: usize = 8;
 const TIMER_MENU: usize = 9;
 
 impl App {
+    fn change_language(&mut self, preference: Option<sirius_i18n::Language>) {
+        // Compare the editor with its original display title before changing languages.
+        self.commit_rename();
+        if let Err(e) = sirius_i18n::set_preference(preference) {
+            return error(&sirius_i18n::tf!("无法保存语言设置。\n{e}"));
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            sirius_menu::refresh_language(&exe);
+        }
+        self.refresh_search_language();
+        for panel in self.panels.values_mut() {
+            panel.renderer.refresh_language();
+            unsafe {
+                SetWindowTextW(panel.h, wide(panel.cfg.display_title()).as_ptr());
+            }
+            panel.renderer.invalidate_layer();
+            if panel.shown {
+                repaint(panel.h);
+            }
+        }
+        if let Some(tray) = &self.tray {
+            tray.update(self);
+            tray.register();
+        }
+        self.reopen_settings();
+    }
+
     fn state(&self) -> &Workspace {
         &self.session.live
     }
@@ -235,7 +262,7 @@ impl App {
                     match Canvas::create(cfg, self.sink.clone(), self.diagnostic) {
                         Ok(v) => p.insert(v),
                         Err(e) => {
-                            error(&format!("面板窗口创建失败\n{e}"));
+                            error(&sirius_i18n::tf!("面板窗口创建失败\n{e}"));
                             continue;
                         }
                     }
@@ -304,14 +331,16 @@ impl App {
                 && let Err(e) = canvas.reveal(&self.icons)
                 && !failed
             {
-                error(&format!(
+                error(&sirius_i18n::tf!(
                     "初始化面板失败，请在设置中重试或切换为软件绘制。\n{e}"
                 ));
             }
         }
         if self.takeover.is_some() && !self.hidden && !self.covered() {
             self.restore();
-            error("部分桌面项目失去显示入口，已恢复 Windows 桌面。");
+            error(sirius_i18n::t(
+                "部分桌面项目失去显示入口，已恢复 Windows 桌面。",
+            ));
         }
         if !self.diagnostic {
             sirius_menu::publish(
@@ -429,14 +458,16 @@ impl App {
             }
             Reply::Dropped(id, paths, (x, y), generation) => {
                 if self.sink.pin_generation() != generation {
-                    error("接收文件的工作空间已改变，请重新拖入。");
+                    error(sirius_i18n::t("接收文件的工作空间已改变，请重新拖入。"));
                 } else if let Some(at) =
                     self.panels.get(&id).and_then(|p| p.drop_at(POINT { x, y }))
                 {
                     let target = pins::Target::for_drop(self, id, at.index);
                     self.sink.read_paths(target, paths);
                 } else {
-                    error("目标分组不可用或显示内容已变化，请重新拖入。")
+                    error(sirius_i18n::t(
+                        "目标分组不可用或显示内容已变化，请重新拖入。",
+                    ))
                 }
             }
             Reply::Pin(target, entries) => {
@@ -483,7 +514,9 @@ impl App {
                 }
                 if self.guard.error().is_some() && self.takeover.is_some() {
                     self.restore();
-                    error("显示器身份无法确认，已退出接管。请检查绑定。");
+                    error(sirius_i18n::t(
+                        "显示器身份无法确认，已退出接管。请检查绑定。",
+                    ));
                 }
                 self.schedule();
             }
@@ -515,23 +548,23 @@ impl App {
                 if self.settings.is_some() {
                     timer(self.owner, TIMER_SETTINGS, 80);
                 }
-                error(&format!(
+                error(&sirius_i18n::tf!(
                     "无法保存本次更新。上次有效版本仍保留，请检查磁盘空间并导出快照。\n{e}"
                 ));
             }
             Reply::Snapshot(Err(reason)) => error(&reason),
             Reply::Snapshot(Ok(Snapshot::Imported(s, true))) => {
-                if confirm(
+                if confirm(sirius_i18n::t(
                     "将新增一个工作空间并读取其中引用的本地目录。请只导入可信文件。现有工作空间将保留。",
-                ) && let Some(name) = prompt("导入为新工作空间", &s.spaces.name)
+                )) && let Some(name) = prompt(sirius_i18n::t("导入为新工作空间"), &s.spaces.name)
                 {
                     self.workspace_edit(|v| v.import_space(*s, name).map(|_| ()));
                 }
             }
             Reply::Snapshot(Ok(Snapshot::Imported(mut s, false))) => {
-                if confirm(
+                if confirm(sirius_i18n::t(
                     "将替换面板、规则、偏好和布局，并清除当前工作流绑定。仅导入可信快照，Sirius 将读取其中列出的目录。可撤销布局，工作流需重新绑定。",
-                ) {
+                )) {
                     self.commit_rename();
                     self.restore();
                     self.cancel_drag();
@@ -542,7 +575,7 @@ impl App {
                 }
             }
             Reply::Snapshot(Ok(Snapshot::Exported(path))) => {
-                if confirm(&format!(
+                if confirm(&sirius_i18n::tf!(
                     "快照已保存。\n{}\n\n在文件资源管理器中定位？",
                     path.display()
                 )) {
@@ -579,7 +612,7 @@ impl App {
         };
         self.update_desktop_status();
         if let Err(e) = result {
-            error(&format!(
+            error(&sirius_i18n::tf!(
                 "尚未恢复桌面，请重试或运行 sirius-shell.exe --recover。\n{e}"
             ))
         }
@@ -871,7 +904,7 @@ impl App {
             self.restore();
         }
         if !desktop_restore && !failed {
-            error(&format!(
+            error(&sirius_i18n::tf!(
                 "面板绘制失败，数据已保留。可在设置中切换渲染方式。\n{e}"
             ));
         }
@@ -1017,7 +1050,7 @@ fn start() -> Result<(), String> {
             .next()
             .and_then(|a| a.to_str()?.parse::<u64>().ok())
             .filter(|n| (1..=604800).contains(n))
-            .ok_or("运行时长应为 1 至 604800 秒")?;
+            .ok_or(sirius_i18n::t("运行时长应为 1 至 604800 秒"))?;
         return diagnostic::soak(seconds);
     }
     let action = if mode.is_some_and(|a| a == "--command") {
@@ -1030,6 +1063,7 @@ fn start() -> Result<(), String> {
     let Some(_lock) = menu_dispatch::instance(action)? else {
         return Ok(());
     };
+    sirius_menu::refresh_language(&exe);
     let root = sirius_storage::home().map_err(|e| e.to_string())?;
     let _lease = sirius_storage::lease(&root).map_err(|e| e.to_string())?;
     let recovery = root.join("recovery");
@@ -1043,9 +1077,9 @@ fn start() -> Result<(), String> {
     let (store, loaded) = match Store::<Session>::open(root.clone()) {
         Ok(data) => data,
         Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-            if !confirm(
+            if !confirm(sirius_i18n::t(
                 "当前配置及历史记录无法通过验证。是否选择以前导出的可信快照进行恢复？损坏文件会单独保留。",
-            ) {
+            )) {
                 return Ok(());
             }
             let Some(path) = pick(false) else {
@@ -1095,7 +1129,8 @@ fn start() -> Result<(), String> {
     }
     let hotkey = restore_key.is_some();
     let taskbar = unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) };
-    let tray = tray::Tray::start(sink.clone()).map_err(|e| format!("无法创建托盘窗口。{e}"))?;
+    let tray =
+        tray::Tray::start(sink.clone()).map_err(|e| sirius_i18n::tf!("无法创建托盘窗口。{e}"))?;
     let mut app = App {
         owner,
         diagnostic: false,
@@ -1149,7 +1184,9 @@ fn start() -> Result<(), String> {
         app.persist();
     }
     if loaded.recovered || loaded.unclean {
-        error("上次退出不完整或配置损坏。已载入最近可验证的版本，请检查布局。");
+        error(sirius_i18n::t(
+            "上次退出不完整或配置损坏。已载入最近可验证的版本，请检查布局。",
+        ));
     }
     // Queue the launching verb before accepting any later requests.
     if let Some(action) = action {
@@ -1157,24 +1194,25 @@ fn start() -> Result<(), String> {
     }
     if let Err(e) = menu_dispatch::ready(owner) {
         app.shutdown()?;
-        return Err(format!("无法接收桌面菜单命令。\n{e}"));
+        return Err(sirius_i18n::tf!("无法接收桌面菜单命令。\n{e}"));
     }
     if let Err(e) = app.control.restore_access(
         &app.root,
-        exe.parent().ok_or("无法定位程序目录")?,
+        exe.parent().ok_or(sirius_i18n::t("无法定位程序目录"))?,
         app.sink.clone(),
     ) {
-        error(&format!(
+        error(&sirius_i18n::tf!(
             "CLI / MCP 本机接入未启动。请在设置中重新开启。\n{e}"
         ));
     }
     app.run()
 }
 fn main() {
+    sirius_i18n::init();
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if OleInitialize(None).is_err() {
-            error("无法初始化 Windows OLE。");
+            error(sirius_i18n::t("无法初始化 Windows OLE。"));
             return;
         }
         if let Err(e) = start() {

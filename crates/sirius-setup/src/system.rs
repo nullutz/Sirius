@@ -25,6 +25,7 @@ mod recovery;
 mod registry;
 
 const ARP: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SiriusWorkspace";
+#[cfg(test)]
 const LINKS: [(&str, &str, &str); 2] = [
     ("Sirius Workspace.lnk", APP, ""),
     ("恢复 Windows 桌面图标.lnk", SHELL, "--recover"),
@@ -53,7 +54,7 @@ fn known(id: &GUID) -> io::Result<PathBuf> {
         CoTaskMemFree(Some(p.as_ptr().cast()));
         let path = PathBuf::from(value);
         if !path.is_absolute() {
-            return Err(io::Error::other("无法确定用户目录。"));
+            return Err(io::Error::other(sirius_i18n::t("无法确定用户目录。")));
         }
         Ok(path)
     }
@@ -68,9 +69,9 @@ impl Guard {
                 .map_err(io::Error::other)?;
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 let _ = CloseHandle(mutex);
-                return Err(io::Error::other(
+                return Err(io::Error::other(sirius_i18n::t(
                     "请先从系统托盘退出 Sirius Workspace，并等待其他安装任务完成。",
-                ));
+                )));
             }
             if let Err(e) = CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok() {
                 let _ = CloseHandle(mutex);
@@ -123,17 +124,38 @@ fn link_target(path: &Path) -> windows::core::Result<(PathBuf, OsString)> {
     }
 }
 
+// Include every previous locale so upgrades, recovery and uninstall can still
+// find a shortcut even if the user has since switched display languages.
+fn shortcut_names() -> Vec<&'static str> {
+    let mut names = vec!["Sirius Workspace.lnk"];
+    for lang in sirius_i18n::Language::ALL {
+        let name = sirius_i18n::translate(lang, "恢复 Windows 桌面图标.lnk");
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
 fn shortcuts(paths: &Paths, txn: &mut Changes, install: bool) -> io::Result<()> {
-    for (name, file, args) in LINKS {
+    for (i, name) in shortcut_names().into_iter().enumerate() {
+        let (file, args) = if i == 0 {
+            (APP, "")
+        } else {
+            (SHELL, "--recover")
+        };
+        let install = install && (i == 0 || name == sirius_i18n::t("恢复 Windows 桌面图标.lnk"));
         let link = paths.links.join(name);
         let target = paths.program.join(file);
-        if files::regular(&link)?
-            && !link_target(&link).is_ok_and(|(path, argv)| path == target && argv == args)
-        {
+        let present = files::regular(&link)?;
+        if !present && !install {
+            continue;
+        }
+        if present && !link_target(&link).is_ok_and(|(path, argv)| path == target && argv == args) {
             if !install {
                 continue;
             }
-            return Err(io::Error::other(format!(
+            return Err(io::Error::other(sirius_i18n::tf!(
                 "开始菜单中已有同名快捷方式，请先备份或改名：{}",
                 link.display()
             )));
@@ -181,9 +203,9 @@ fn protect_recovery(recovery: &Path, uninstall: bool) -> io::Result<()> {
                     .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
             })
     {
-        return Err(io::Error::other(
-            "桌面图标仍有待恢复记录。请先从开始菜单运行「恢复 Windows 桌面图标」，再卸载。",
-        ));
+        return Err(io::Error::other(sirius_i18n::t(
+            "桌面图标仍待恢复。请在安装目录运行 sirius-shell.exe --recover，再卸载。",
+        )));
     }
     Ok(())
 }
@@ -212,7 +234,9 @@ fn deploy_bundle(
     recovery::recover(paths)?;
     let previous = files::inspect(root)?;
     if uninstall && previous.is_none() {
-        return Err(io::Error::other("安装记录已变化，请重新启动安装程序。"));
+        return Err(io::Error::other(sirius_i18n::t(
+            "安装记录已变化，请重新启动安装程序。",
+        )));
     }
     protect_recovery(&paths.recovery, uninstall)?;
     let menu = sirius_menu::enabled();
@@ -257,12 +281,12 @@ fn deploy_bundle(
         drop(links);
         drop(files);
         if !recovery::pending(paths)? {
-            return Err(io::Error::other(format!(
+            return Err(io::Error::other(sirius_i18n::tf!(
                 "{e}。安装事务记录意外丢失，请保留安装及开始菜单目录中的暂存备份。"
             )));
         }
         recovery::recover(paths).map_err(|rollback| {
-            io::Error::other(format!(
+            io::Error::other(sirius_i18n::tf!(
                 "{e}。回滚未完成，已保留备份。请关闭占用文件的应用并重试安装。\n{rollback}"
             ))
         })?;
@@ -333,6 +357,23 @@ mod tests {
                 link_target(&paths.links.join(name)).map_err(io::Error::other)?,
                 (paths.program.join(target), args.into())
             );
+        }
+        // Upgrading in a different language replaces only our own recovery
+        // shortcut. Uninstall in the original language still finds it.
+        for lang in sirius_i18n::Language::ALL {
+            sirius_i18n::with_language(lang, || -> io::Result<()> {
+                let mut links = Changes::begin(&paths.links)?;
+                shortcuts(&paths, &mut links, true)?;
+                links.commit();
+                drop(links);
+                assert_eq!(fs::read_dir(&paths.links)?.count(), 2);
+                let name = sirius_i18n::t("恢复 Windows 桌面图标.lnk");
+                assert_eq!(
+                    link_target(&paths.links.join(name)).map_err(io::Error::other)?,
+                    (paths.program.join(SHELL), "--recover".into())
+                );
+                Ok(())
+            })?;
         }
         let mut links = Changes::begin(&paths.links)?;
         shortcuts(&paths, &mut links, false)?;

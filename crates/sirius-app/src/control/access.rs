@@ -42,7 +42,7 @@ impl Control {
         self.start(sink, Some(directory))?;
         if let Err(e) = remember(root) {
             self.disconnect();
-            return Err(format!("无法保存接入开关，已断开连接。\n{e}"));
+            return Err(tf!("无法保存接入开关，已断开连接。\n{e}"));
         }
         Ok(())
     }
@@ -59,7 +59,7 @@ impl Control {
         match fs::remove_file(root.join(MARKER)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!(
+            Err(e) => Err(tf!(
                 "本次接入已关闭，但未能清除开关。下次启动可能重新开启，请重试撤销。\n{e}"
             )),
         }
@@ -72,14 +72,14 @@ impl App {
             return;
         }
         if self.control.in_flight() {
-            return error("当前操作尚未完成，请稍后重试。");
+            return error(tr("当前操作尚未完成，请稍后重试。"));
         }
         if self.control.connected() {
             return self.revoke_access();
         }
-        if !confirm(
+        if !confirm(tr(
             "允许通过 CLI 和 MCP stdio 自动接入 Sirius？\n\n当前 Windows 登录会话中的其他程序也可读取工作空间名称、面板布局、命名快照名称、卡片内容和操作记录，并使用你另行开放的权限。\n\n本机会记住开关，重启只恢复 L0 读取权限。关闭开关将断开连接并撤销本次所有授权。",
-        ) {
+        )) {
             return;
         }
         if self.control.server.is_some() {
@@ -88,12 +88,12 @@ impl App {
         let result = std::env::current_exe()
             .map_err(|e| e.to_string())
             .and_then(|exe| {
-                let dir = exe.parent().ok_or("无法定位程序目录")?;
+                let dir = exe.parent().ok_or(tr("无法定位程序目录"))?;
                 self.control
                     .enable_access(&self.root, dir, self.sink.clone())
             });
         if let Err(e) = result {
-            error(&format!("未开启 CLI / MCP 本机接入。\n{e}"));
+            error(&tf!("未开启 CLI / MCP 本机接入。\n{e}"));
         }
         if self.settings.is_some() {
             self.show_settings(false);

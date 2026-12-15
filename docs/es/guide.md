@@ -4,7 +4,9 @@
 
 [Documentación](README.md)
 
-Sirius funciona en Windows 11 x64. Esta guía traduce al español los nombres que aparecen en chino simplificado en la aplicación. El botón **…** abre el menú del panel.
+Sirius funciona en Windows 11 x64. El botón **…** abre el menú del panel.
+
+Sirius usa el idioma de Windows o el inglés si ese idioma no está disponible. Elige entre ocho idiomas en **Configuración → Preferencias y sistema → Idioma**.
 
 ## Elegir cómo ejecutar Sirius
 

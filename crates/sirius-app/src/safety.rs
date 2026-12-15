@@ -7,11 +7,13 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 /// Do not load a mismatched Shell helper or migrate a profile during a partial upgrade.
 pub fn check_installation(executable: &std::path::Path) -> Result<(), String> {
-    let dir = executable.parent().ok_or("无法确定程序所在目录")?;
+    let dir = executable
+        .parent()
+        .ok_or(sirius_i18n::t("无法确定程序所在目录"))?;
     match std::fs::symlink_metadata(dir.join(sirius_menu::SETUP_PENDING)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("无法检查安装状态，请检查程序目录权限。\n{e}")),
-        Ok(_) => Err("安装或升级尚未完成。请等待安装结束。若上次安装被中断，请重新运行同一版本的安装程序恢复，切勿手动删除安装备份。".into()),
+        Err(e) => Err(sirius_i18n::tf!("无法检查安装状态，请检查程序目录权限。\n{e}")),
+        Ok(_) => Err(sirius_i18n::t("安装或升级尚未完成。请等待安装结束。若上次安装被中断，请重新运行同一版本的安装程序恢复，切勿手动删除安装备份。").into()),
     }
 }
 
@@ -81,7 +83,9 @@ impl Sink {
             .name(name.into())
             .spawn(move || unsafe {
                 if OleInitialize(None).is_err() {
-                    sink.send(Reply::Alert("无法初始化 Windows Shell".into()));
+                    sink.send(Reply::Alert(
+                        sirius_i18n::t("无法初始化 Windows Shell").into(),
+                    ));
                     return;
                 }
                 let result = job();
@@ -94,7 +98,9 @@ impl Sink {
                 }
             });
         if worker.is_err() {
-            self.send(Reply::Alert("无法创建文件操作线程。".into()));
+            self.send(Reply::Alert(
+                sirius_i18n::t("无法创建文件操作线程。").into(),
+            ));
         }
     }
 
@@ -103,7 +109,7 @@ impl Sink {
     pub fn launch(&self, path: PathBuf, reveal: bool) {
         self.shell_job("shell-open", move || {
             if !reveal && !path.is_dir() {
-                return Err("映射目录已移走或不再是文件夹。".into());
+                return Err(sirius_i18n::t("映射目录已移走或不再是文件夹。").into());
             }
             launch_path(&path, reveal)
         });
@@ -153,7 +159,7 @@ fn launch_path(path: &std::path::Path, reveal: bool) -> Result<(), String> {
     } else {
         sirius_shell::open(path)
     }
-    .map_err(|e| format!("无法打开项目。\n{e}"))
+    .map_err(|e| sirius_i18n::tf!("无法打开项目。\n{e}"))
 }
 
 fn verified_selection(entries: &[Arc<Entry>]) -> Result<Vec<Entry>, String> {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::{Component, widget::Tone};
+use sirius_i18n::t;
 
 fn button_ink(fill: Color) -> Color {
     let channel = |c: f32| {
@@ -21,7 +22,7 @@ impl Canvas {
             self.text(
                 inset(l.body, dip(8)),
                 Font::Center,
-                "无法显示此卡片",
+                t("无法显示此卡片"),
                 p.warning,
             );
             return;

@@ -23,7 +23,7 @@ const RUNNING: &[u8] = b"running";
 pub fn home() -> io::Result<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(|p| PathBuf::from(p).join("SiriusWorkspace"))
-        .ok_or_else(|| bad("LOCALAPPDATA 不可用"))
+        .ok_or_else(|| bad(sirius_i18n::t("LOCALAPPDATA 不可用")))
 }
 fn bad(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg)
@@ -55,10 +55,10 @@ pub trait Validate: Serialize + DeserializeOwned {
 }
 fn encode<T: Validate>(rev: u64, v: &T) -> io::Result<Vec<u8>> {
     if rev > LAST_WRITABLE_REVISION {
-        return Err(bad("修订号超出可用范围，暂停写入。"));
+        return Err(bad(sirius_i18n::t("修订号超出可用范围，暂停写入。")));
     }
     if !v.valid() {
-        return Err(bad("数据验证失败"));
+        return Err(bad(sirius_i18n::t("数据验证失败")));
     }
     let payload = serde_json::to_string(v)?;
     let doc = Document {
@@ -71,7 +71,7 @@ fn encode<T: Validate>(rev: u64, v: &T) -> io::Result<Vec<u8>> {
     if bytes.len() as u64 > LIMIT {
         return Err(io::Error::new(
             io::ErrorKind::FileTooLarge,
-            "配置超过 32 MiB",
+            sirius_i18n::t("配置超过 32 MiB"),
         ));
     }
     // Every published form, including a manual rescue or export, must be
@@ -84,16 +84,16 @@ fn decode<T: Validate>(data: &[u8]) -> io::Result<(u64, T)> {
     if d.schema > T::SCHEMA {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "请升级 Sirius 后再打开此配置",
+            sirius_i18n::t("请升级 Sirius 后再打开此配置"),
         ));
     }
     if d.revision == u64::MAX || d.digest != checksum(d.schema, d.revision, &d.payload) {
-        return Err(bad("校验失败"));
+        return Err(bad(sirius_i18n::t("校验失败")));
     }
     // Schema 0 used the same envelope. Missing fields migrate via serde defaults.
     let v: T = serde_json::from_str(&d.payload)?;
     if !v.valid() {
-        return Err(bad("内容无效"));
+        return Err(bad(sirius_i18n::t("内容无效")));
     }
     Ok((d.revision, v))
 }
@@ -114,8 +114,12 @@ pub fn lease(root: &Path) -> io::Result<File> {
         .read(true)
         .write(true)
         .open(root.join("recovery/profile.lock"))?;
-    file.try_lock()
-        .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "此配置已由另一个登录会话打开"))?;
+    file.try_lock().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::WouldBlock,
+            sirius_i18n::t("此配置已由另一个登录会话打开"),
+        )
+    })?;
     Ok(file)
 }
 
@@ -151,7 +155,7 @@ fn backups(history: &Path) -> io::Result<Vec<PathBuf>> {
     {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "同一修订号有多份历史文件，请先确认备份。",
+            sirius_i18n::t("同一修订号有多份历史文件，请先确认备份。"),
         ));
     }
     Ok(paths)
@@ -190,7 +194,7 @@ fn history_guard<T: Validate>(
             result => result?,
         };
         if fingerprint(&bytes) != hash {
-            return Err(bad("历史版本已变化，取消保存。"));
+            return Err(bad(sirius_i18n::t("历史版本已变化，取消保存。")));
         }
         held = Some(file);
     }
@@ -200,11 +204,13 @@ fn history_guard<T: Validate>(
             break;
         }
         if id == next {
-            return Err(bad("待写入的修订号已被占用，取消保存。"));
+            return Err(bad(sirius_i18n::t("待写入的修订号已被占用，取消保存。")));
         }
         match read(&file).and_then(|data| decode::<T>(&data)) {
             Ok((revision, _)) if revision == id => {
-                return Err(bad("检测到更新的历史版本，请重新打开配置。"));
+                return Err(bad(sirius_i18n::t(
+                    "检测到更新的历史版本，请重新打开配置。",
+                )));
             }
             Ok(_) => {}
             Err(e) if invalid_document(&e) => {}
@@ -316,7 +322,9 @@ impl<T: Validate> Store<T> {
             }
         }
         if existing && value.is_none() {
-            return Err(bad("找不到有效配置，已停止写入。请从 snapshots 恢复备份。"));
+            return Err(bad(sirius_i18n::t(
+                "找不到有效配置，已停止写入。请从 snapshots 恢复备份。",
+            )));
         }
         store.high_water = store.high_water.max(store.revision);
         if recovered {
@@ -329,7 +337,7 @@ impl<T: Validate> Store<T> {
                 let copy = quarantine(&store.root, &store.head)?;
                 if let Some(older) = store.head_bytes.take() {
                     if read(&copy)? != older {
-                        return Err(bad("读取历史期间配置已变化，取消恢复"));
+                        return Err(bad(sirius_i18n::t("读取历史期间配置已变化，取消恢复")));
                     }
                 } else {
                     store.high_water = store.high_water.max(damaged_revision::<T>(&copy)?);
@@ -338,14 +346,14 @@ impl<T: Validate> Store<T> {
             }
         }
         if store.high_water > LAST_WRITABLE_REVISION {
-            return Err(bad("修订号超出可用范围，暂停写入。"));
+            return Err(bad(sirius_i18n::t("修订号超出可用范围，暂停写入。")));
         }
         if !marked {
             atomic(&store.marker(), RUNNING, Target::New)?;
         } else if !read(&store.marker()).is_ok_and(|data| data == RUNNING) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "无法确认 recovery/session.lock 的内容，已保留该文件，未启动写入。",
+                sirius_i18n::t("无法确认 recovery/session.lock 的内容，已保留该文件，未启动写入。"),
             ));
         }
         let revision = store.high_water;
@@ -379,7 +387,11 @@ impl<T: Validate> Store<T> {
         for path in paths {
             match read(&path).and_then(|data| decode::<T>(&data)) {
                 Err(e) if invalid_document(&e) => {}
-                _ => return Err(bad("配置已有有效版本或版本过新，取消手动恢复")),
+                _ => {
+                    return Err(bad(sirius_i18n::t(
+                        "配置已有有效版本或版本过新，取消手动恢复",
+                    )));
+                }
             }
         }
         let publish = |revision, target| {
@@ -447,12 +459,12 @@ impl<T: Validate> Store<T> {
     }
     pub fn save(&mut self, rev: u64, v: &T) -> io::Result<()> {
         if rev <= self.high_water {
-            return Err(bad("过期修订"));
+            return Err(bad(sirius_i18n::t("过期修订")));
         }
         let data = encode(rev, v)?;
         if let Some(bytes) = &self.head_bytes {
             if read(&self.head)? != *bytes {
-                return Err(bad("配置被其他程序修改，停止写入"));
+                return Err(bad(sirius_i18n::t("配置被其他程序修改，停止写入")));
             }
             if let Some(previous) = self
                 .backups()?
@@ -512,13 +524,13 @@ fn repair_predecessor<T: Validate>(
         }
     };
     if !damaged {
-        return Err(bad("历史版本冲突"));
+        return Err(bad(sirius_i18n::t("历史版本冲突")));
     }
     let copy = quarantine(root, path)?;
     if copy.file_stem().and_then(|s| s.to_str())
         != Some(&format!("damaged-{}", hex(&fingerprint(existing))))
     {
-        return Err(bad("隔离期间历史版本已变化"));
+        return Err(bad(sirius_i18n::t("隔离期间历史版本已变化")));
     }
     atomic(path, head, Target::Damaged(&copy))
 }
@@ -532,7 +544,7 @@ fn damaged_revision<T: Validate>(path: &Path) -> io::Result<u64> {
         other => other?,
     };
     if !decode::<T>(&data).is_err_and(|e| invalid_document(&e)) {
-        return Err(bad("配置已变化，取消恢复"));
+        return Err(bad(sirius_i18n::t("配置已变化，取消恢复")));
     }
     Ok(serde_json::from_slice::<Document>(&data).map_or(0, |d| d.revision))
 }

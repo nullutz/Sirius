@@ -51,6 +51,16 @@ pub struct Panel {
     pub icon_size: u32,
 }
 impl Panel {
+    /// Keep the original category key in saved profiles. A renamed panel is user data.
+    pub fn display_title(&self) -> &str {
+        match self.kind {
+            Kind::Builtin(category) if self.title == category.label() => {
+                sirius_i18n::t(category.label())
+            }
+            _ => &self.title,
+        }
+    }
+
     pub fn hides_when_empty(&self) -> bool {
         matches!(self.kind, Kind::Builtin(c) if c != Category::Inbox)
     }
@@ -173,7 +183,7 @@ impl Workspace {
         }
         // Reuse free display numbers, never panel IDs. Count custom and hidden names too.
         let title = (1..=self.panels.len() + 1)
-            .map(|n| format!("新建分组{n}"))
+            .map(|n| sirius_i18n::tf!("新建分组{n}"))
             .find(|name| self.panels.iter().all(|p| p.title.trim() != name))?;
         let screen = topology.target(anchor, None);
         let rect = group_rect(screen, anchor, occupied);
@@ -633,12 +643,12 @@ impl Session {
         mut next: Workspace,
     ) -> Result<bool, String> {
         if !Arc::ptr_eq(expected, &self.live) {
-            return Err("状态已更新，请重试".into());
+            return Err(sirius_i18n::t("状态已更新，请重试").into());
         }
         next.reserve_ids(&self.live);
         next.publish_shared()?;
         if !next.valid() {
-            return Err("操作无效，请检查名称、面板、规则和引用数量。".into());
+            return Err(sirius_i18n::t("操作无效，请检查名称、面板、规则和引用数量。").into());
         }
         if next == *self.live {
             return Ok(false);

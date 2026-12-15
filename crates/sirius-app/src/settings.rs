@@ -5,6 +5,7 @@ mod frosted;
 mod paint;
 
 use super::*;
+use sirius_i18n::{Language, current, preference, t, tf};
 use std::{ptr::null, rc::Rc};
 use windows_sys::{
     Win32::UI::{
@@ -33,7 +34,12 @@ const AUTO: usize = 312;
 const HEX: usize = 313;
 const FROSTED: usize = 314;
 const LOCAL_ACCESS: usize = 315;
+const LANGUAGE: usize = 316;
 const SLIDERS: [(usize, i32, i32); 3] = [(OPACITY, 25, 100), (SIZE, 16, 96), (RADIUS, 0, 64)];
+
+fn language_options() -> impl Iterator<Item = Option<Language>> {
+    std::iter::once(None).chain(Language::ALL.into_iter().map(Some))
+}
 
 fn content_dpi(native: u32, available_width: i32, available_height: i32) -> i32 {
     // The non-client frame remains at native DPI, even on a very short
@@ -80,17 +86,17 @@ fn backend_label<'a>(panels: impl Iterator<Item = (bool, bool, Option<&'a str>)>
         }
     }
     let mut mode = match (gpu, cpu) {
-        (0, 0) if pending == 0 => return "等待显示面板".into(),
+        (0, 0) if pending == 0 => return t("等待显示面板").into(),
         (0, 0) => String::new(),
-        (_, 0) => "当前使用 GPU 硬件加速".into(),
-        (0, _) => "当前使用 CPU 软件渲染".into(),
-        _ => format!("当前使用 GPU {gpu} · CPU {cpu}"),
+        (_, 0) => t("当前使用 GPU 硬件加速").into(),
+        (0, _) => t("当前使用 CPU 软件渲染").into(),
+        _ => tf!("当前使用 GPU {gpu} · CPU {cpu}"),
     };
     if pending > 0 {
         if !mode.is_empty() {
             mode.push_str(" · ");
         }
-        mode.push_str(&format!("{pending} 个面板等待重试"));
+        mode.push_str(&tf!("{pending} 个面板等待重试"));
     }
     if let Some(reason) = failure.or(fallback) {
         mode.push_str("    ");
@@ -159,6 +165,7 @@ struct Info {
     status: String,
     screens: String,
     save_error: bool,
+    switches: BTreeMap<usize, (String, bool)>,
 }
 
 struct Control {
@@ -256,7 +263,7 @@ impl Settings {
                 dwICC: ICC_BAR_CLASSES,
             };
             if InitCommonControlsEx(&init) == 0 {
-                return Err("无法加载 Windows 滑块控件".into());
+                return Err(t("无法加载 Windows 滑块控件").into());
             }
         }
         let h = window(
@@ -265,7 +272,7 @@ impl Settings {
             WS_EX_CONTROLPARENT,
         )?;
         unsafe {
-            SetWindowTextW(h, w!("Sirius Workspace  ·  设置"));
+            SetWindowTextW(h, wide(t("Sirius Workspace  ·  设置")).as_ptr());
         }
         let mut form = Self {
             h,
@@ -280,23 +287,23 @@ impl Settings {
         };
         form.resize(true);
         for (id, name, x) in [
-            (APPEARANCE, "面板外观", 436),
-            (SYSTEM, "偏好与系统", 552),
-            (BACKUPS, "布局与备份", 676),
+            (APPEARANCE, t("面板外观"), 340),
+            (SYSTEM, t("偏好与系统"), 492),
+            (BACKUPS, t("布局与备份"), 644),
         ] {
-            form.button(0, id, name, [x, 13, 116, 36])?;
+            form.button(0, id, name, [x, 13, 148, 36])?;
         }
         form.add(
             APPEARANCE,
             SELECT,
-            "选择面板",
-            [106, 82, 288, 236],
+            t("选择面板"),
+            [136, 82, 270, 236],
             w!("COMBOBOX"),
             (CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS) as u32 | WS_VSCROLL,
         )?;
         form.combo_height();
-        form.button(APPEARANCE, RESET, "恢复默认外观", [532, 81, 126, 36])?;
-        form.button(APPEARANCE, APPLY, "应用到全部…", [666, 81, 126, 36])?;
+        form.button(APPEARANCE, RESET, t("恢复默认外观"), [422, 81, 181, 36])?;
+        form.button(APPEARANCE, APPLY, t("应用到全部…"), [611, 81, 181, 36])?;
         let hex = form.add(
             APPEARANCE,
             HEX,
@@ -308,20 +315,27 @@ impl Settings {
         unsafe {
             SendMessageW(hex, EM_SETLIMITTEXT, 32, 0);
         }
-        form.add(APPEARANCE, COLOR, "主题色", [44, 188, 331, 226], null(), 0)?;
+        form.add(
+            APPEARANCE,
+            COLOR,
+            t("主题色"),
+            [44, 188, 331, 226],
+            null(),
+            0,
+        )?;
         for (i, (id, min, max)) in SLIDERS.iter().copied().enumerate() {
             let y = 181 + i as i32 * 92;
             let h = form.add(
                 APPEARANCE,
                 id,
-                ["不透明度", "图标大小", "面板圆角"][i],
+                [t("不透明度"), t("图标大小"), t("面板圆角")][i],
                 [430, y, 344, 34],
                 TRACKBAR_CLASSW,
                 TBS_NOTICKS | TBS_BOTH,
             )?;
             unsafe {
                 if SetWindowSubclass(h, Some(slider_focus), 1, 0) == 0 {
-                    return Err("无法初始化滑块键盘操作".into());
+                    return Err(t("无法初始化滑块键盘操作").into());
                 }
                 SendMessageW(h, TBM_SETRANGEMIN, 0, min as _);
                 SendMessageW(h, TBM_SETRANGEMAX, 0, max as _);
@@ -329,28 +343,30 @@ impl Settings {
             }
         }
         for (id, label, rect) in [
-            (11, "硬件加速", [44, 133, 152, 38]),
-            (13, "深色面板", [206, 133, 152, 38]),
-            (FROSTED, "毛玻璃", [368, 133, 128, 38]),
-            (14, "低功耗", [506, 133, 128, 38]),
-            (12, "重试渲染", [644, 133, 128, 38]),
-            (15, "登录时启动", [44, 302, 156, 38]),
-            (16, "桌面右键菜单", [210, 302, 220, 38]),
-            (AUTO, "启动时接管", [440, 302, 158, 38]),
-            (17, "立即接管…", [608, 302, 164, 38]),
-            (10, "退出程序", [652, 381, 120, 34]),
+            (11, t("硬件加速"), [44, 133, 152, 38]),
+            (13, t("深色面板"), [206, 133, 152, 38]),
+            (FROSTED, t("毛玻璃"), [368, 133, 128, 38]),
+            (14, t("低功耗"), [506, 133, 128, 38]),
+            (12, t("重试渲染"), [644, 133, 128, 38]),
+            (15, t("登录时启动"), [44, 302, 156, 38]),
+            (16, t("桌面右键菜单"), [210, 302, 220, 38]),
+            (AUTO, t("启动时接管"), [440, 302, 158, 38]),
+            (17, t("立即接管…"), [608, 302, 164, 38]),
+            (10, t("退出程序"), [652, 381, 120, 34]),
         ] {
             form.button(SYSTEM, id, label, rect)?;
         }
+        let language = format!("{} · {} ▾", t("语言"), current().name());
+        form.button(SYSTEM, LANGUAGE, &language, [530, 257, 242, 36])?;
         for (i, (id, label)) in [
-            (18, "保存快照"),
-            (19, "导出快照…"),
-            (20, "导入快照…"),
-            (21, "打开备份目录"),
-            (22, "回退布局…"),
-            (23, "绑定显示器…"),
-            (24, "管理规则…"),
-            (25, "重新扫描"),
+            (18, t("保存快照")),
+            (19, t("导出快照…")),
+            (20, t("导入快照…")),
+            (21, t("打开备份目录")),
+            (22, t("回退布局…")),
+            (23, t("绑定显示器…")),
+            (24, t("管理规则…")),
+            (25, t("重新扫描")),
         ]
         .into_iter()
         .enumerate()
@@ -367,12 +383,12 @@ impl Settings {
                 ],
             )?;
         }
-        form.button(0, 27, "工作空间…", [24, 454, 102, 36])?;
-        form.button(0, 28, "全局搜索…", [136, 454, 102, 36])?;
-        form.button(0, 29, "控制与自动化…", [248, 454, 130, 36])?;
-        form.button(0, LOCAL_ACCESS, "CLI / MCP", [388, 454, 146, 36])?;
-        form.button(0, 6, "撤销上一步", [544, 454, 120, 36])?;
-        form.button(0, 26, "完成", [674, 454, 118, 36])?;
+        form.button(0, 27, t("工作空间…"), [24, 454, 140, 36])?;
+        form.button(0, 28, t("全局搜索…"), [172, 454, 110, 36])?;
+        form.button(0, 29, t("控制与自动化…"), [290, 454, 145, 36])?;
+        form.button(0, LOCAL_ACCESS, "CLI / MCP", [443, 454, 143, 36])?;
+        form.button(0, 6, t("撤销上一步"), [594, 454, 100, 36])?;
+        form.button(0, 26, t("完成"), [702, 454, 90, 36])?;
         Ok(form)
     }
     fn add(
@@ -539,9 +555,12 @@ impl Settings {
                 .names
                 .iter()
                 .zip(panels)
-                .any(|((id, title), p)| *id != p.id || title != &p.title);
+                .any(|((id, title), p)| *id != p.id || title != p.display_title());
         if changed {
-            self.names = panels.iter().map(|p| (p.id, p.title.clone())).collect();
+            self.names = panels
+                .iter()
+                .map(|p| (p.id, p.display_title().to_owned()))
+                .collect();
             unsafe {
                 SendMessageW(select, WM_SETREDRAW, 0, 0);
                 SendMessageW(select, CB_RESETCONTENT, 0, 0);
@@ -599,15 +618,15 @@ impl Settings {
             .values()
             .all(|c| unsafe { IsWindow(c.h) != 0 })
     }
+    // Keep visual state separate from the accessible label. Neither the
+    // translated ON/OFF values nor user-selected menu names are state.
+    fn switch(&mut self, info: &mut Info, id: usize, title: &str, on: bool) {
+        let value = if on { t("开") } else { t("关") };
+        self.label(id, format!("{title}   {value}"));
+        info.switches.insert(id, (title.into(), on));
+    }
     fn refresh(&mut self, app: &App) {
         self.selection(app);
-        let access = if app.control.connected() {
-            "开"
-        } else {
-            "关"
-        };
-        self.label(LOCAL_ACCESS, format!("CLI / MCP   {access}"));
-        self.enable(LOCAL_ACCESS, !app.diagnostic);
         let s = app.state();
         let id = self.selected;
         let look = self
@@ -623,6 +642,13 @@ impl Settings {
             save_error: app.save_error,
             ..Default::default()
         };
+        self.switch(
+            &mut info,
+            LOCAL_ACCESS,
+            "CLI / MCP",
+            app.control.connected(),
+        );
+        self.enable(LOCAL_ACCESS, !app.diagnostic);
         self.enable(6, app.session.can_undo());
         if self.page == APPEARANCE {
             let hex = self.get(HEX);
@@ -679,50 +705,47 @@ impl Settings {
                     .map(|p| (p.renderer.hardware(), p.frosted_applied())),
             );
             let key = if app.hotkey {
-                "Ctrl + Alt + R   恢复桌面"
+                t("Ctrl + Alt + R   恢复桌面")
             } else {
-                "恢复热键已被占用，接管不可用"
+                t("恢复热键已被占用，接管不可用")
             };
             let toggle = if app.toggle_key {
-                "Ctrl + Alt + 空格   显隐面板"
+                t("Ctrl + Alt + 空格   显隐面板")
             } else {
-                "显隐热键不可用"
+                t("显隐热键不可用")
             };
             info.keys = format!("{toggle}       {key}");
             info.desktop = app.desktop_status();
             for (cmd, title, on) in [
-                (11, "硬件加速", s.render.hardware_acceleration),
-                (13, "深色面板", s.render.dark),
-                (FROSTED, "毛玻璃", s.render.frosted),
-                (14, "低功耗", info.power),
-                (15, "登录时启动", sirius_menu::starts()),
-                (AUTO, "启动时接管", app.auto.enabled),
+                (11, t("硬件加速"), s.render.hardware_acceleration),
+                (13, t("深色面板"), s.render.dark),
+                (FROSTED, t("毛玻璃"), s.render.frosted),
+                (14, t("低功耗"), info.power),
+                (15, t("登录时启动"), sirius_menu::starts()),
+                (AUTO, t("启动时接管"), app.auto.enabled),
             ] {
-                self.label(cmd, format!("{title}   {}", if on { "开" } else { "关" }));
+                self.switch(&mut info, cmd, title, on);
             }
-            self.label(
-                16,
-                format!(
-                    "桌面右键菜单   {}",
-                    if app.busy {
-                        "正在应用…"
-                    } else if sirius_menu::modern() {
-                        "现代"
-                    } else if sirius_menu::enabled() {
-                        "经典"
-                    } else {
-                        "关"
-                    }
-                ),
-            );
+            let (mode, on) = if app.busy {
+                (Some(t("正在应用…")), false)
+            } else if sirius_menu::modern() {
+                (Some(t("现代")), true)
+            } else if sirius_menu::enabled() {
+                (Some(t("经典")), true)
+            } else {
+                (None, false)
+            };
+            let menu = t("桌面右键菜单");
+            let title = mode.map_or_else(|| menu.into(), |value| format!("{menu} · {value}"));
+            self.switch(&mut info, 16, &title, on);
             self.label(
                 17,
                 if app.takeover.is_some() {
-                    "恢复并关闭接管"
+                    t("恢复并关闭接管")
                 } else if app.auto.preparing() {
-                    "取消接管"
+                    t("取消接管")
                 } else {
-                    "立即接管…"
+                    t("立即接管…")
                 }
                 .into(),
             );
@@ -732,9 +755,9 @@ impl Settings {
             info.status = if let Some(e) = app.guard.error() {
                 e.into()
             } else if app.guard.frozen() {
-                "显示配置变化中，暂停写入位置。".into()
+                t("显示配置变化中，暂停写入位置。").into()
             } else {
-                sirius_platform::probe_host().reason().into()
+                t(sirius_platform::probe_host().reason()).into()
             };
             info.screens = app
                 .topo
@@ -753,6 +776,12 @@ impl Settings {
                 .join("        ");
         }
         let switch = self.info.page != self.page;
+        // A switch label already invalidates its button. Publishing only
+        // its state must not invalidate the entire form on every click.
+        if info.switches != self.info.switches {
+            self.info.switches.clone_from(&info.switches);
+            self.publish();
+        }
         if info != self.info {
             self.info = info;
             self.publish();
@@ -834,6 +863,47 @@ impl Settings {
 }
 
 impl App {
+    pub(super) fn reopen_settings(&mut self) {
+        let Some(form) = self.settings.as_ref() else {
+            return;
+        };
+        let selected = form.selected;
+        self.close_settings();
+        let mut form = match Settings::new() {
+            Ok(form) => form,
+            Err(e) => return error(&e),
+        };
+        form.page = SYSTEM;
+        form.selected = selected;
+        self.settings = Some(form);
+        self.show_settings(true);
+        if let Some(form) = &self.settings {
+            unsafe {
+                SetFocus(form.get(LANGUAGE));
+            }
+        }
+    }
+
+    fn language_menu(&mut self) {
+        let Some(form) = self.settings.as_ref() else {
+            return;
+        };
+        let selected = preference();
+        let menu = Menu::new();
+        for (i, choice) in language_options().enumerate() {
+            let label = choice.map_or_else(|| t("跟随 Windows"), Language::name);
+            menu.item(i + 1, label, true, selected == choice);
+            if choice.is_none() {
+                menu.line();
+            }
+        }
+        if let Some(index) = menu.show(form.h).checked_sub(1)
+            && let Some(chosen) = language_options().nth(index)
+            && selected != chosen
+        {
+            self.change_language(chosen);
+        }
+    }
     pub fn show_settings(&mut self, open: bool) {
         let mut form = match self.settings.take().map(Ok).unwrap_or_else(Settings::new) {
             Ok(f) => f,
@@ -1001,12 +1071,15 @@ impl App {
             }
             return;
         }
-        if u32::from(code) != BN_CLICKED || (cmd == FROSTED && (s.page != SYSTEM || l == 0)) {
+        if u32::from(code) != BN_CLICKED
+            || (matches!(cmd, FROSTED | LANGUAGE) && (s.page != SYSTEM || l == 0))
+        {
             return;
         }
         self.cancel_look();
         match cmd {
             APPEARANCE..=BACKUPS => self.settings.as_mut().unwrap().page = cmd,
+            LANGUAGE if !self.diagnostic => self.language_menu(),
             FROSTED => self.edit(|s| s.render.frosted = !s.render.frosted),
             RESET => self.panel_edit(id, |p| {
                 Look::from(&Panel::default()).apply(p);
@@ -1015,9 +1088,9 @@ impl App {
             APPLY => {
                 if let Some(p) = self.state().panel(id) {
                     let look = Look::from(p);
-                    if confirm(
+                    if confirm(t(
                         "将当前面板的主题色、不透明度、图标大小和圆角应用到全部面板？这次操作可以撤销。",
-                    ) {
+                    )) {
                         self.edit(|s| {
                             for p in &mut s.panels {
                                 look.apply(p)
@@ -1061,10 +1134,9 @@ impl App {
             let len = GetWindowTextW(combo, name.as_mut_ptr(), name.len() as _);
             app.settings.as_ref().unwrap().selected == selected
                 && len > 0
-                && app
-                    .state()
-                    .panel(selected)
-                    .is_some_and(|p| p.title == String::from_utf16_lossy(&name[..len as usize]))
+                && app.state().panel(selected).is_some_and(|p| {
+                    p.display_title() == String::from_utf16_lossy(&name[..len as usize])
+                })
         };
         for i in [0, 1] {
             unsafe {
@@ -1240,6 +1312,96 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_picker_starts_with_windows_and_includes_all_native_names() {
+        let mut choices = language_options();
+        assert_eq!(choices.next(), Some(None));
+        assert_eq!(
+            choices.flatten().map(Language::name).collect::<Vec<_>>(),
+            [
+                "简体中文",
+                "English",
+                "繁體中文",
+                "日本語",
+                "Français",
+                "Deutsch",
+                "Español",
+                "العربية"
+            ]
+        );
+        for language in Language::ALL {
+            for label in ["偏好与系统", "语言", "跟随 Windows"] {
+                let translation = sirius_i18n::translate(language, label);
+                assert!(!translation.is_empty());
+                if language != Language::ZhCn {
+                    assert_ne!(translation, label);
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "Requires native controls on a private non-input desktop"]
+    fn private_settings_languages() -> Result<(), String> {
+        crate::isolated::IsolatedDesktop::create()?.run(|| {
+            let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+            let desktop = root.path().join("desktop");
+            std::fs::create_dir(&desktop).map_err(|e| e.to_string())?;
+            let mut app = diagnostic::make_app(root.path().join("profile"), &desktop)?;
+            // Deliberately use existing message IDs as user-entered names.
+            // A custom group and a renamed built-in must both survive switching.
+            let live = Arc::make_mut(&mut app.session.live);
+            live.panels[1].title = "偏好与系统".into();
+            let selected = live.add("语言".into(), Kind::Virtual);
+            let baseline = app.session.live.clone();
+            app.panel_settings(selected);
+            let label = |h: HWND| {
+                let mut buf = [0u16; 256];
+                let n = unsafe { GetWindowTextW(h, buf.as_mut_ptr(), buf.len() as _) };
+                String::from_utf16_lossy(&buf[..n as usize])
+            };
+            for lang in Language::ALL {
+                // Never call set_preference or modify desktop integration from a test.
+                sirius_i18n::with_language(lang, || -> Result<(), String> {
+                    app.reopen_settings();
+                    let form = app.settings.as_ref().unwrap();
+                    assert!(form.valid_controls());
+                    assert_eq!(form.page, SYSTEM);
+                    assert_eq!(form.selected, selected);
+                    assert_eq!(label(form.h), t("Sirius Workspace  ·  设置"));
+                    assert_eq!(label(form.get(SYSTEM)), t("偏好与系统"));
+                    assert_eq!(label(form.get(BACKUPS)), t("布局与备份"));
+                    assert_eq!(label(form.get(APPEARANCE)), t("面板外观"));
+                    assert_eq!(
+                        label(form.get(LANGUAGE)),
+                        format!("{} · {} ▾", t("语言"), lang.name())
+                    );
+                    assert!(form.info.switches[&11].1);
+                    assert!(!form.info.switches[&FROSTED].1);
+                    assert_eq!(form.names[0].1, t(&baseline.panels[0].title));
+                    assert_eq!(form.names[1].1, "偏好与系统");
+                    assert_eq!(form.names.last().unwrap().1, "语言");
+                    assert_eq!(label(form.get(SELECT)), "语言");
+                    // Paint each page into an isolated memory DC, never the desktop.
+                    for page in [SYSTEM, APPEARANCE, BACKUPS] {
+                        app.settings.as_mut().unwrap().page = page;
+                        app.show_settings(false);
+                        let form = app.settings.as_ref().unwrap();
+                        assert_eq!(form.info.page, page);
+                        let preview = root.path().join("preview.bmp");
+                        crate::capture::save(form.h, &preview)?;
+                    }
+                    assert_eq!(app.state(), &*baseline);
+                    assert_eq!((app.revision, app.epoch), (0, 0));
+                    assert!(!app.session.can_undo());
+                    Ok(())
+                })?;
+            }
+            app.close_settings();
+            app.shutdown()
+        })
+    }
 
     #[test]
     fn backend_report_does_not_count_unpainted_windows() {

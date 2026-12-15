@@ -6,6 +6,7 @@ use crate::{
     Icon, View,
     draw::{Canvas, PIXEL_FORMAT},
 };
+use sirius_i18n::{t, tf};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
@@ -34,13 +35,19 @@ const MAX_PIXELS: i32 = 64 * 1024 * 1024;
 #[derive(Default)]
 pub struct Renderer {
     backend: Option<Backend>,
-    failure: Option<String>,
+    failure: Option<BackendFailure>,
     paint_error: Option<String>,
+    failure_message: Option<String>,
     preference: Option<bool>,
     #[cfg(test)]
     simulated_device_losses: u8,
     #[cfg(test)]
     simulated_cpu_errors: u8,
+}
+
+enum BackendFailure {
+    Hardware(String),
+    Software(String),
 }
 
 enum Backend {
@@ -56,7 +63,20 @@ impl Drop for Renderer {
 
 impl Renderer {
     pub fn failure(&self) -> Option<&str> {
-        self.paint_error.as_deref().or(self.failure.as_deref())
+        self.failure_message.as_deref()
+    }
+
+    /// A locale switch must not clear the device failure or retry a failing GPU.
+    pub fn refresh_language(&mut self) {
+        let reason = self.failure.as_ref().map(|err| match err {
+            BackendFailure::Hardware(error) => tf!("GPU 不可用 · {error}"),
+            BackendFailure::Software(error) => tf!("软件渲染不可用 · {error}"),
+        });
+        self.failure_message = match (&self.paint_error, reason) {
+            (Some(e), Some(reason)) => Some(tf!("{reason} · 绘制失败 {e}")),
+            (Some(e), None) => Some(tf!("绘制失败 · {e}")),
+            (None, reason) => reason,
+        };
     }
     pub fn hardware(&self) -> bool {
         matches!(self.backend, Some(Backend::Gpu(_)))
@@ -80,6 +100,7 @@ impl Renderer {
     pub fn retry(&mut self) {
         self.failure = None;
         self.paint_error = None;
+        self.failure_message = None;
     }
 
     /// Discard stale textures when a hidden panel becomes empty. Retain a
@@ -123,10 +144,10 @@ impl Renderer {
     /// the current swap chain or the cached layered-window bitmap.
     pub fn paint(&mut self, hwnd: HWND, view: &View<'_>, hardware: bool) -> Result<()> {
         let result = self.update(hwnd, view, hardware);
-        self.paint_error = result.as_ref().err().map(|e| match &self.failure {
-            Some(reason) => format!("{reason} · 绘制失败 {e}"),
-            None => format!("绘制失败 · {e}"),
-        });
+        if result.is_err() || self.paint_error.is_some() {
+            self.paint_error = result.as_ref().err().map(ToString::to_string);
+            self.refresh_language();
+        }
         result
     }
 
@@ -135,7 +156,7 @@ impl Renderer {
             || !(1..=MAX_EXTENT).contains(&view.height)
             || view.width * view.height > MAX_PIXELS
         {
-            return Err(Error::new(E_INVALIDARG, "面板尺寸超出渲染上限"));
+            return Err(Error::new(E_INVALIDARG, t("面板尺寸超出渲染上限")));
         }
         if self.preference != Some(hardware) {
             self.preference = Some(hardware);
@@ -145,14 +166,15 @@ impl Renderer {
         if !hardware && (!self.hardware() || self.failure.is_none()) {
             match self.paint_cpu(hwnd, view) {
                 Ok(()) => {
-                    self.failure = None;
+                    self.retry();
                     return Ok(());
                 }
                 Err(error) if !self.hardware() => return Err(error),
                 Err(error) => {
                     // A live GPU can still render this frame. Keep its input
                     // active and report the failed switch separately.
-                    self.failure = Some(format!("软件渲染不可用 · {error}"));
+                    self.failure = Some(BackendFailure::Software(error.to_string()));
+                    self.refresh_language();
                 }
             }
         }
@@ -169,7 +191,8 @@ impl Renderer {
                             self.release_surfaces();
                         }
                         if attempt == 1 {
-                            self.failure = Some(format!("GPU 不可用 · {error}"));
+                            self.failure = Some(BackendFailure::Hardware(error.to_string()));
+                            self.refresh_language();
                         }
                     }
                 }
@@ -177,7 +200,7 @@ impl Renderer {
         }
         self.paint_cpu(hwnd, view)?;
         if !hardware {
-            self.failure = None;
+            self.retry();
         }
         Ok(())
     }
@@ -699,7 +722,7 @@ impl Cpu {
     fn drag_preview(icon: Option<Icon<'_>>, pixels: i32, count: usize) -> Result<Self> {
         // A 96 DIP icon at 768 DPI is the largest supported panel icon.
         if !(1..=768).contains(&pixels) {
-            return Err(Error::new(E_INVALIDARG, "拖动图标尺寸超出范围"));
+            return Err(Error::new(E_INVALIDARG, t("拖动图标尺寸超出范围")));
         }
         let size = SIZE {
             cx: pixels,

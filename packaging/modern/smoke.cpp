@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <bit>
+#include "language.h"
 #include <wrl/client.h>
 using Microsoft::WRL::ComPtr;
 
@@ -67,7 +68,7 @@ int wmain(int argc, wchar_t** argv) {
         IExplorerCommand* items[9]{};
         REQUIRE(e->Next(9,items,&count) == S_FALSE && count == 8);
         constexpr ULONG ids[] = {1,2,3,4,5,6,8,7};
-        PCWSTR expected[] = {nullptr,nullptr,L"新建分组",L"添加文件夹面板…",L"一键整理桌面",L"撤销上次操作",L"切换工作空间…",L"设置…"};
+        const auto lang = menu_language();
         for (ULONG i = 0; i < count; ++i) {
             auto* cmd = items[i];
             GUID id{};
@@ -87,7 +88,7 @@ int wmain(int argc, wchar_t** argv) {
                 REQUIRE(SetEnvironmentVariableW(L"SIRIUS_SMOKE_EVENT",eventName));
                 if (i < 2) {
                     REQUIRE(cmd->GetTitle(nullptr, &text) == S_OK && text && *text);
-                    const bool observed = !wcscmp(text,L"显示全部面板") || !wcscmp(text,L"解锁布局");
+                    const bool observed = !wcscmp(text,menu_text[0][lang]) || !wcscmp(text,menu_text[2][lang]);
                     CoTaskMemFree(text);
                     REQUIRE(SetEnvironmentVariableW(L"SIRIUS_SMOKE_OBSERVED",observed ? L"1" : L"0"));
                 }
@@ -98,9 +99,9 @@ int wmain(int argc, wchar_t** argv) {
                 if (i < 2) REQUIRE(SetEnvironmentVariableW(L"SIRIUS_SMOKE_OBSERVED",nullptr));
             }
             REQUIRE(cmd->GetTitle(nullptr, &text) == S_OK && text && *text);
-            if (i == 0) REQUIRE(!wcscmp(text,L"显示全部面板") || !wcscmp(text,L"隐藏全部面板"));
-            else if (i == 1) REQUIRE(!wcscmp(text,L"解锁布局") || !wcscmp(text,L"锁定布局"));
-            else REQUIRE(wcscmp(text,expected[i]) == 0);
+            if (i == 0) REQUIRE(!wcscmp(text,menu_text[0][lang]) || !wcscmp(text,menu_text[1][lang]));
+            else if (i == 1) REQUIRE(!wcscmp(text,menu_text[2][lang]) || !wcscmp(text,menu_text[3][lang]));
+            else REQUIRE(wcscmp(text,menu_text[ids[i] + 1][lang]) == 0);
             CoTaskMemFree(text);
             cmd->Release();
         }

@@ -37,7 +37,7 @@ pub fn candidates() -> Result<Vec<Monitor>, String> {
         };
         let dest = path.targetInfo;
         if !targets.insert((luid(dest.adapterId), dest.id)) {
-            return Err("同一显示输出重复出现，已暂停保存布局。".into());
+            return Err(sirius_i18n::t("同一显示输出重复出现，已暂停保存布局。").into());
         }
         let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME {
             header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
@@ -53,7 +53,7 @@ pub fn candidates() -> Result<Vec<Monitor>, String> {
             if DisplayConfigGetDeviceInfo(&raw mut source.header) != 0
                 || DisplayConfigGetDeviceInfo(&raw mut target.header) != 0
             {
-                return Err("显示路径已发生变化，正在重新检测。".into());
+                return Err(sirius_i18n::t("显示路径已发生变化，正在重新检测。").into());
             }
         }
         let gdi_name = decode(&source.viewGdiDeviceName);
@@ -68,12 +68,12 @@ pub fn candidates() -> Result<Vec<Monitor>, String> {
             m.hz = f64::from(dest.refreshRate.Numerator) / f64::from(dest.refreshRate.Denominator);
         }
         if m.dpi == 0 || m.hz <= 1.0 {
-            return Err("显示器缩放或刷新率不可用，已暂停保存布局。".into());
+            return Err(sirius_i18n::t("显示器缩放或刷新率不可用，已暂停保存布局。").into());
         }
         monitors.push(m);
     }
     if seen.len() != views.len() {
-        return Err("检测到显示路径变化，已暂停保存布局。".into());
+        return Err(sirius_i18n::t("检测到显示路径变化，已暂停保存布局。").into());
     }
     Ok(monitors)
 }
@@ -161,7 +161,7 @@ fn match_view(views: &[Monitor], name: &str, bounds: Rect) -> Result<Monitor, St
         {
             Ok(view.clone())
         }
-        _ => Err("显示路径与桌面区域不一致，已暂停保存布局。".into()),
+        _ => Err(sirius_i18n::t("显示路径与桌面区域不一致，已暂停保存布局。").into()),
     }
 }
 
@@ -255,7 +255,7 @@ fn paths() -> Result<Vec<(DISPLAYCONFIG_PATH_INFO, Rect)>, String> {
             continue;
         }
         if result != ERROR_SUCCESS || !(1..=512).contains(&count) || !(1..=4096).contains(&n) {
-            return Err(format!("无法读取显示配置大小（{}）。", result.0));
+            return Err(sirius_i18n::tf!("无法读取显示配置大小（{}）。", result.0));
         }
         let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); count as usize];
         let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); n as usize];
@@ -284,20 +284,21 @@ fn paths() -> Result<Vec<(DISPLAYCONFIG_PATH_INFO, Rect)>, String> {
             || count as usize > paths.len()
             || n as usize > modes.len()
         {
-            return Err(format!("无法读取活动显示路径（{}）。", result.0));
+            return Err(sirius_i18n::tf!("无法读取活动显示路径（{}）。", result.0));
         }
         paths.truncate(count as usize);
         modes.truncate(n as usize);
         return paths
             .into_iter()
             .map(|path| {
-                let bounds = source_rect(&path, &modes)
-                    .ok_or("活动显示路径暂不可用或模式不匹配，已暂停保存布局。")?;
+                let bounds = source_rect(&path, &modes).ok_or(sirius_i18n::t(
+                    "活动显示路径暂不可用或模式不匹配，已暂停保存布局。",
+                ))?;
                 Ok((path, bounds))
             })
             .collect();
     }
-    Err("显示配置仍在变化，将自动重试。".into())
+    Err(sirius_i18n::t("显示配置仍在变化，将自动重试。").into())
 }
 
 fn views() -> Result<Vec<Monitor>, String> {
@@ -305,7 +306,7 @@ fn views() -> Result<Vec<Monitor>, String> {
     // SAFETY: the callback is synchronous. The vector lives until enumeration returns.
     unsafe { EnumDisplayMonitors(None, None, Some(visit), LPARAM((&raw mut result) as isize)) }
         .ok()
-        .map_err(|_| "无法枚举显示器工作区。")?;
+        .map_err(|_| sirius_i18n::t("无法枚举显示器工作区。"))?;
     Ok(result)
 }
 

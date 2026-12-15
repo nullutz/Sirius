@@ -59,7 +59,7 @@ fn ensure(view: &impl Visibility, hidden: bool, lock: &Arc<File>) -> Result<(), 
     let pid = view.shell_pid()?;
     let current = view.hidden()?;
     if view.shell_pid()? != pid {
-        return Err("资源管理器已更换，请稍后重试".into());
+        return Err(sirius_i18n::t("资源管理器已更换，请稍后重试").into());
     }
     ensure_from(view, pid, current, hidden, lock)
 }
@@ -76,7 +76,7 @@ fn ensure_from(
         // A write and its verification use separate STA observations. Only
         // acknowledge a reply from the same, still-current Explorer.
         if view.shell_pid()? != pid || view.hidden()? != hidden || view.shell_pid()? != pid {
-            return Err("资源管理器未确认桌面图标状态，请稍后重试".into());
+            return Err(sirius_i18n::t("资源管理器未确认桌面图标状态，请稍后重试").into());
         }
     }
     Ok(())
@@ -159,7 +159,7 @@ fn lock(root: &Path) -> Result<Arc<File>, String> {
 const BUSY: &str = "桌面恢复正在进行，请稍后重试";
 
 fn lock_for(root: &Path, wait: Duration) -> Result<Arc<File>, String> {
-    try_lock_for(root, wait)?.ok_or_else(|| BUSY.to_owned())
+    try_lock_for(root, wait)?.ok_or_else(|| sirius_i18n::t(BUSY).to_owned())
 }
 
 fn try_lock_for(root: &Path, wait: Duration) -> Result<Option<Arc<File>>, String> {
@@ -213,12 +213,12 @@ fn read_copy(file: &Path) -> Result<Option<Record>, RecordError> {
         .read_to_end(&mut buf)
         .map_err(RecordError::Unavailable)?;
     if buf.len() as u64 > MAX_RECORD {
-        return Err(RecordError::Invalid("桌面恢复记录过大"));
+        return Err(RecordError::Invalid(sirius_i18n::t("桌面恢复记录过大")));
     }
-    let record: Record =
-        serde_json::from_slice(&buf).map_err(|_| RecordError::Invalid("桌面恢复记录损坏"))?;
+    let record: Record = serde_json::from_slice(&buf)
+        .map_err(|_| RecordError::Invalid(sirius_i18n::t("桌面恢复记录损坏")))?;
     if record.version != 1 || record.token.is_empty() {
-        return Err(RecordError::Invalid("桌面恢复记录版本无效"));
+        return Err(RecordError::Invalid(sirius_i18n::t("桌面恢复记录版本无效")));
     }
     Ok(Some(record))
 }
@@ -235,9 +235,9 @@ fn read(root: &Path) -> Result<Option<Record>, RecordError> {
         (Ok(Some(a)), Ok(Some(b))) if a.token == b.token && a.was_hidden == b.was_hidden => {
             Ok(Some(if a.prepared { a } else { b }))
         }
-        (Ok(Some(_)), Ok(Some(_))) => Err(RecordError::Invalid(
+        (Ok(Some(_)), Ok(Some(_))) => Err(RecordError::Invalid(sirius_i18n::t(
             "两份桌面恢复记录不一致，已停止自动接管",
-        )),
+        ))),
         (Ok(Some(record)), _) | (_, Ok(Some(record))) => Ok(Some(record)),
         (Err(e), _) | (_, Err(e)) => Err(e),
         (Ok(None), Ok(None)) => Ok(None),
@@ -257,14 +257,14 @@ fn save_copy(dest: &Path, record: &Record) -> Result<(), String> {
         return Err(reason(e));
     }
     if read_copy(dest)?.as_ref() != Some(record) {
-        return Err("无法验证桌面恢复记录".into());
+        return Err(sirius_i18n::t("无法验证桌面恢复记录").into());
     }
     Ok(())
 }
 
 fn write(root: &Path, record: &Record) -> Result<(), String> {
     if read(root)?.is_some() {
-        return Err("请先恢复上次接管前的 Windows 桌面".into());
+        return Err(sirius_i18n::t("请先恢复上次接管前的 Windows 桌面").into());
     }
     // A crash can leave only the receipt. It authorizes no Shell change.
     remove_receipt(root)?;
@@ -294,7 +294,7 @@ fn finish_restore(
 ) -> Result<(), String> {
     if !record.prepared && !was_restored(root, record)? {
         save_copy(&completed(root), record)
-            .map_err(|e| format!("无法保存图标恢复完成记录，已保留原始记录。\n{e}"))?;
+            .map_err(|e| sirius_i18n::tf!("无法保存图标恢复完成记录，已保留原始记录。\n{e}"))?;
     }
     preference?;
     clear(root)
@@ -355,7 +355,7 @@ impl From<RecordError> for RestoreError {
 
 fn restore_reason(error: RestoreError) -> String {
     match error {
-        RestoreError::Busy => BUSY.into(),
+        RestoreError::Busy => sirius_i18n::t(BUSY).into(),
         RestoreError::Storage(reason) | RestoreError::Explorer(reason) => reason,
     }
 }
@@ -419,7 +419,10 @@ fn restore_once(
             }
             Err(RecordError::Invalid(_)) => {
                 return Err(RestoreError::Storage(
-                    "图标恢复完成记录损坏，已保留接管前状态。请手动运行桌面恢复工具。".into(),
+                    sirius_i18n::t(
+                        "图标恢复完成记录损坏，已保留接管前状态。请手动运行桌面恢复工具。",
+                    )
+                    .into(),
                 ));
             }
             result => result?,
@@ -472,8 +475,10 @@ fn request_restore(root: &Path, view: &impl Visibility) -> Result<(), String> {
     }
     match (preference, recovered) {
         (Ok(()), result) => result,
-        (Err(p), Ok(())) => Err(format!("已检查并恢复桌面，但未能保存共存偏好。\n{p}")),
-        (Err(p), Err(e)) => Err(format!("未能保存共存偏好。\n{p}\n恢复失败。\n{e}")),
+        (Err(p), Ok(())) => Err(sirius_i18n::tf!(
+            "已检查并恢复桌面，但未能保存共存偏好。\n{p}"
+        )),
+        (Err(p), Err(e)) => Err(sirius_i18n::tf!("未能保存共存偏好。\n{p}\n恢复失败。\n{e}")),
     }
 }
 
@@ -551,7 +556,7 @@ fn check_desktop_session(token: &str) -> Result<(), String> {
         }
     };
     if exists(global_name(token))? && !exists(retry_name(token))? {
-        return Err("另一 Windows 会话正在接管桌面，请在原会话中恢复".into());
+        return Err(sirius_i18n::t("另一 Windows 会话正在接管桌面，请在原会话中恢复").into());
     }
     Ok(())
 }
@@ -593,7 +598,7 @@ fn spawn_watchdog(
             WAIT_TIMEOUT if Instant::now() < deadline => continue,
             _ => {
                 let _ = child.kill();
-                return Err("桌面守护进程未就绪，已取消接管".into());
+                return Err(sirius_i18n::t("桌面守护进程未就绪，已取消接管").into());
             }
         }
     }
@@ -633,7 +638,7 @@ impl Takeover {
     pub fn begin(recovery_dir: &Path, all_scanned_and_mapped: bool) -> Result<Self, String> {
         let mut session = Self::request(recovery_dir, false)?
             .prepare(all_scanned_and_mapped)?
-            .ok_or("已取消接管")?;
+            .ok_or(sirius_i18n::t("已取消接管"))?;
         session.recheck()?;
         Ok(session)
     }
@@ -680,14 +685,14 @@ impl Takeover {
             return Ok(None);
         }
         if !all_scanned_and_mapped {
-            return Err("请等待桌面扫描完成并为所有项目保留可见入口".into());
+            return Err(sirius_i18n::t("请等待桌面扫描完成并为所有项目保留可见入口").into());
         }
         let _lock = lock(recovery_dir)?;
         if cancelled(&cancel) || (automatic && !auto_enabled(recovery_dir)) {
             return Ok(None);
         }
         if recovery_pending(recovery_dir) {
-            return Err("请先恢复上次接管前的 Windows 桌面".into());
+            return Err(sirius_i18n::t("请先恢复上次接管前的 Windows 桌面").into());
         }
         let shell_pid = Explorer::default().shell_pid()?;
         let record = Record {
@@ -741,7 +746,7 @@ impl Takeover {
     pub fn recheck(&mut self) -> Result<(), String> {
         if !self.apply()? {
             self.restore()?;
-            return Err("桌面接管已从其他入口解除".into());
+            return Err(sirius_i18n::t("桌面接管已从其他入口解除").into());
         }
         Ok(())
     }
@@ -752,7 +757,7 @@ impl Takeover {
         }
         if self.guard.try_wait().map_err(reason)?.is_some() {
             self.restore()?;
-            return Err("桌面守护进程已退出，已恢复 Windows 桌面".into());
+            return Err(sirius_i18n::t("桌面守护进程已退出，已恢复 Windows 桌面").into());
         }
         let view = Explorer::for_takeover(self)?;
         apply_if_current(
@@ -844,7 +849,7 @@ fn apply_if_current(
         // needs two matching records and an unchanged Explorer instance.
         for file in [path(root), backup(root)] {
             if read_copy(&file)?.as_ref() != Some(&record) {
-                return Err("桌面恢复记录不完整，已取消接管".into());
+                return Err(sirius_i18n::t("桌面恢复记录不完整，已取消接管").into());
             }
         }
         if record.prepared {
@@ -910,7 +915,7 @@ fn watch_with(root: &Path, pid: u32, token: &str, view: &impl Visibility) -> Res
     let [_global, local] = session_events(token)?;
     let retry = HANDLE(local.as_raw_handle());
     if read(root)?.is_none_or(|r| r.token != token) {
-        return Err("没有对应的接管记录".into());
+        return Err(sirius_i18n::t("没有对应的接管记录").into());
     }
     unsafe {
         SetEvent(ev).map_err(reason)?;
@@ -919,7 +924,7 @@ fn watch_with(root: &Path, pid: u32, token: &str, view: &impl Visibility) -> Res
     let stopped = match unsafe { WaitForMultipleObjects(&[process, retry], false, INFINITE) } {
         WAIT_OBJECT_0 => true,
         status if status.0 == WAIT_OBJECT_0.0 + 1 => false,
-        _ => return Err("等待桌面恢复信号失败".into()),
+        _ => return Err(sirius_i18n::t("等待桌面恢复信号失败").into()),
     };
     retry_restore(root, token, view, stopped, |stopped, delay| {
         let timeout = delay.as_millis() as u32;
@@ -933,7 +938,7 @@ fn watch_with(root: &Path, pid: u32, token: &str, view: &impl Visibility) -> Res
             WAIT_OBJECT_0 => Ok(true),
             WAIT_TIMEOUT => Ok(stopped),
             code if !stopped && code.0 == WAIT_OBJECT_0.0 + 1 => Ok(false),
-            _ => Err("等待桌面恢复重试失败".into()),
+            _ => Err(sirius_i18n::t("等待桌面恢复重试失败").into()),
         }
     })
 }

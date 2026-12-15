@@ -360,7 +360,9 @@ fn scan(root: &Path, stop: &Signal, sink: &Sink, reader: Option<&Reader>) -> io:
 
 fn require_root(expected: Option<(u64, u128)>, actual: Option<(u64, u128)>) -> io::Result<()> {
     if expected.is_some() && expected != actual {
-        return Err(io::Error::other("扫描期间目录位置已变化，正在重新连接"));
+        return Err(io::Error::other(sirius_i18n::t(
+            "扫描期间目录位置已变化，正在重新连接",
+        )));
     }
     Ok(())
 }

@@ -25,7 +25,7 @@ impl SnapshotMenu {
     pub(super) fn attach(app: &App, menu: &Menu) -> Self {
         let base = app.session.live.clone();
         let saved = &base.spaces.snapshots;
-        let label = format!(
+        let label = tf!(
             "当前工作空间的命名布局快照（{}/{MAX_LAYOUT_SNAPSHOTS}）",
             saved.len()
         );
@@ -34,9 +34,9 @@ impl SnapshotMenu {
         choices.item(
             FIRST,
             if full {
-                "保存当前布局（快照已满）"
+                tr("保存当前布局（快照已满）")
             } else {
-                "保存当前布局…"
+                tr("保存当前布局…")
             },
             !full,
             false,
@@ -51,11 +51,11 @@ impl SnapshotMenu {
                 sub
             };
             if base.locked {
-                choices.item(RESTORE, "恢复布局（请先解锁）", false, false);
+                choices.item(RESTORE, tr("恢复布局（请先解锁）"), false, false);
             } else {
-                choices.sub("恢复布局", list(RESTORE));
+                choices.sub(tr("恢复布局"), list(RESTORE));
             }
-            choices.sub("删除快照", list(DELETE));
+            choices.sub(tr("删除快照"), list(DELETE));
         }
         menu.sub(&label, choices);
         Self {
@@ -70,7 +70,7 @@ impl SnapshotMenu {
         let name = |offset| saved.keys().nth(offset).map(String::as_str);
         match command {
             FIRST if saved.len() < MAX_LAYOUT_SNAPSHOTS => (1..=MAX_LAYOUT_SNAPSHOTS)
-                .map(|n| format!("布局 {n}"))
+                .map(|n| tf!("布局 {n}"))
                 .find(|n| !saved.contains_key(n))
                 .map(Action::Save),
             RESTORE..DELETE => name(command - RESTORE).map(Action::Restore),
@@ -87,16 +87,16 @@ impl SnapshotMenu {
         action: Action<'_>,
     ) -> Result<(), String> {
         if revision != self.revision || !Arc::ptr_eq(&self.base, &session.live) {
-            return Err("工作空间或布局已变化，请重新选择快照。".into());
+            return Err(tr("工作空间或布局已变化，请重新选择快照。").into());
         }
         if !topo.valid() || *topo != self.topology {
-            return Err("显示器配置已变化，请重新选择快照。".into());
+            return Err(tr("显示器配置已变化，请重新选择快照。").into());
         }
         let mut next = (*self.base).clone();
         let tool = match action {
             Action::Save(name) => {
                 if !crate::spaces::valid_name(&name) {
-                    return Err("名称不能为空、含控制字符或超过 128 个 UTF-8 字节。".into());
+                    return Err(tr("名称不能为空、含控制字符或超过 128 个 UTF-8 字节。").into());
                 }
                 dispatch::save_layout_snapshot(&mut next, name)?;
                 "snapshot_layout"
@@ -112,7 +112,7 @@ impl SnapshotMenu {
             }
         };
         if !session.commit(&self.base, next)? {
-            return Err("可恢复的面板布局与当前布局一致，无需更改。".into());
+            return Err(tr("可恢复的面板布局与当前布局一致，无需更改。").into());
         }
         session.history.event(revision + 1, "desktop", tool);
         Ok(())
@@ -124,37 +124,41 @@ impl SnapshotMenu {
         };
         let space = &self.base.spaces;
         let review = |title, label, name: &str, index, description| {
-            let body = format!(
+            let body = tf!(
                 "工作空间 #{}　{:?}\n命名布局快照 #{:02}　{name:?}\n\n{description}可从托盘撤销。",
-                space.id, space.name, index
+                space.id,
+                space.name,
+                index
             );
             win::review(title, &body, Some(label))
         };
         match &mut action {
             Action::Save(initial) => {
-                let Some(name) = prompt("保存当前布局 · 快照名称", initial) else {
+                let Some(name) = prompt(tr("保存当前布局 · 快照名称"), initial) else {
                     return;
                 };
                 *initial = name;
             }
             Action::Restore(name) => {
                 if !review(
-                    "恢复命名布局快照",
-                    "恢复布局",
+                    tr("恢复命名布局快照"),
+                    tr("恢复布局"),
                     name,
                     command - RESTORE + 1,
-                    "仅恢复当前屏幕组合下符合条件的面板位置、尺寸和可见性。保留锁定面板、离线面板和面板内容。",
+                    tr(
+                        "仅恢复当前屏幕组合下符合条件的面板位置、尺寸和可见性。保留锁定面板、离线面板和面板内容。",
+                    ),
                 ) {
                     return;
                 }
             }
             Action::Delete(name) => {
                 if !review(
-                    "删除命名布局快照",
-                    "删除快照",
+                    tr("删除命名布局快照"),
+                    tr("删除快照"),
                     name,
                     command - DELETE + 1,
-                    "仅移除这份快照。当前布局、其他工作空间和磁盘上的备份文件均会保留。",
+                    tr("仅移除这份快照。当前布局、其他工作空间和磁盘上的备份文件均会保留。"),
                 ) {
                     return;
                 }
@@ -163,10 +167,10 @@ impl SnapshotMenu {
         if app.guard.frozen()
             || win::pending_display_change(app.owner, |h| app.panels.values().any(|p| p.h == h))
         {
-            return error("显示器配置正在变化，请在稳定后重新选择快照。");
+            return error(tr("显示器配置正在变化，请在稳定后重新选择快照。"));
         }
         if !app.running || app.save_error || app.control.in_flight() || app.drag.is_some() {
-            return error("当前无法安全保存更改，请稍后重试。");
+            return error(tr("当前无法安全保存更改，请稍后重试。"));
         }
         match self.commit(&mut app.session, app.revision, &app.topo, action) {
             Ok(()) => app.changed(Some(&self.base)),

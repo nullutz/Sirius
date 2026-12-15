@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sirius_automation::{Grant, Preview};
+use sirius_i18n::{t as tr, tf};
 use std::{path::Path, time::Duration};
 mod access;
 mod dispatch;
@@ -70,7 +71,7 @@ impl History {
     fn replay(&self, key: &str, digest: &str) -> Result<Option<Value>, String> {
         if let Some(receipt) = self.receipts.iter().find(|r| r.key == key) {
             if receipt.digest != digest {
-                return Err("operation_id 已用于其他请求".into());
+                return Err(tr("operation_id 已用于其他请求").into());
             }
             return Ok(Some(receipt.response.clone()));
         }
@@ -154,7 +155,7 @@ impl Control {
     }
     fn start(&mut self, sink: Sink, directory: Option<&Path>) -> Result<(), String> {
         if self.server.is_some() {
-            return Err("请先关闭已有连接".into());
+            return Err(tr("请先关闭已有连接").into());
         }
         let token = sirius_ipc::generate_token()?;
         self.generation = self.generation.wrapping_add(1);
@@ -168,7 +169,7 @@ impl Control {
                 channel,
             }));
             rx.recv_timeout(Duration::from_secs(115))
-                .unwrap_or_else(|_| fail("未能及时收到回复，请查询修订和历史"))
+                .unwrap_or_else(|_| fail(tr("未能及时收到回复，请查询修订和历史")))
         };
         let server = match directory {
             Some(dir) => sirius_ipc::serve_local(&token, dir, dispatch),
@@ -185,7 +186,7 @@ impl Control {
             let _ = tx.send(if ok {
                 response
             } else {
-                fail("保存失败，未确认提交。请检查本地配置状态")
+                fail(tr("保存失败，未确认提交。请检查本地配置状态"))
             });
         }
     }
@@ -219,7 +220,7 @@ impl Control {
         };
         granted
             .then_some(())
-            .ok_or_else(|| "未授权此操作，请检查本机权限".into())
+            .ok_or_else(|| tr("未授权此操作，请检查本机权限").into())
     }
 }
 impl App {
@@ -241,7 +242,7 @@ impl App {
             || call.start.elapsed() > Duration::from_secs(10)
             || !self.running
         {
-            return Err("连接未授权或请求已过期".into());
+            return Err(tr("连接未授权或请求已过期").into());
         }
         Ok(())
     }
@@ -251,7 +252,7 @@ impl App {
             || self.panels.values().any(|p| p.editor.is_some())
             || self.settings.as_ref().is_some_and(|s| s.previewing())
         {
-            return Err("正在交互或变更显示器，暂时不能写入".into());
+            return Err(tr("正在交互或变更显示器，暂时不能写入").into());
         }
         Ok(())
     }
@@ -295,7 +296,7 @@ impl App {
             name if items::is_change(name) && a["preview"] == true => {
                 return self.start_items(cmd, call, None);
             }
-            "read_resource" => query(a["uri"].as_str().ok_or("缺少资源标识")?)?,
+            "read_resource" => query(a["uri"].as_str().ok_or(tr("缺少资源标识"))?)?,
             "list_workspaces" => query("sirius://workspaces")?,
             "list_actions" => {
                 json!({"actions":self.control.actions.keys().collect::<Vec<_>>(),"root_ids":self.control.grants.keys().filter(|_|self.control.file_moves).collect::<Vec<_>>()})
@@ -309,7 +310,7 @@ impl App {
                 let mut next = self.state().clone();
                 let mut report = dispatch::organize(&mut next, a)?;
                 if !self.ready {
-                    return Err("请等文件索引完成后预览".into());
+                    return Err(tr("请等文件索引完成后预览").into());
                 }
                 // Index rows outside folder mirrors already represent the full
                 // desktop plus pins. Compute aggregate counts off the UI thread.
@@ -351,19 +352,19 @@ impl App {
             }
             _ => {
                 if self.save_error || self.control.pending.is_some() || self.control.moving {
-                    return Err("有操作尚未保存，请稍后重试".into());
+                    return Err(tr("有操作尚未保存，请稍后重试").into());
                 }
-                let id = a["operation_id"].as_str().ok_or("缺少操作标识")?;
+                let id = a["operation_id"].as_str().ok_or(tr("缺少操作标识"))?;
                 if id.len() > 128 || id.trim().is_empty() {
-                    return Err("操作标识无效".into());
+                    return Err(tr("操作标识无效").into());
                 }
                 let key = digest(id.as_bytes());
-                let hash = digest(&serde_json::to_vec(&call.request).map_err(|_| "无效请求")?);
+                let hash = digest(&serde_json::to_vec(&call.request).map_err(|_| tr("无效请求"))?);
                 if let Some(v) = self.session.history.replay(&key, &hash)? {
                     return Ok(Some(v));
                 }
                 if a["expected_revision"].as_u64() != Some(self.revision) {
-                    return Err("修订已过期，请重新读取布局".into());
+                    return Err(tr("修订已过期，请重新读取布局").into());
                 }
                 self.check_editable()?;
                 if items::is_change(name) {

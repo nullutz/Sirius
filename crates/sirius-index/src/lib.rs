@@ -136,9 +136,9 @@ impl Identity {
             .ok()
             .filter(|e| self.matches(e))
             .ok_or_else(|| {
-                io::Error::other(
+                io::Error::other(sirius_i18n::t(
                     "文件已移走、被替换或暂时无法确认身份，已取消操作。请刷新并重新选择。",
-                )
+                ))
             })
     }
 }

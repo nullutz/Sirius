@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$OutDir = (Join-Path $PSScriptRoot '..\..\target\modern'),
     [string]$Publisher = 'CN=Sirius Workspace'
@@ -30,10 +30,23 @@ try {
         }
     }
     $pack = Join-Path $env:WindowsSdkVerBinPath 'x64\makeappx.exe'
-    $flags = @('/nologo','/std:c++20','/utf-8','/DUNICODE','/D_UNICODE','/W4','/WX','/permissive-','/MT','/O2','/EHsc','/guard:cf')
+    # Reuse the app's menu translations. Only these ten literal strings go into the DLL.
+    $menus = @{}
+    foreach ($row in [IO.File]::ReadAllLines("$root\crates\sirius-i18n\locales\menus.txt")) {
+        $cols = $row.Split('|')
+        $menus[$cols[0]] = $cols
+    }
+    $keys = @('显示全部面板','隐藏全部面板','解锁布局','锁定布局','新建分组','添加文件夹面板…','一键整理桌面','撤销上次操作','设置…','切换工作空间…')
+    $labels = foreach ($key in $keys) {
+        $cols = $menus[$key]
+        if ($cols.Count -ne 8 -or ($cols -match '(^$|["\\])')) { throw "Invalid menu label $key" }
+        '{ L"' + ($cols -join '", L"') + '" },'
+    }
+    [IO.File]::WriteAllLines("$build\sirius_menu_labels.inc", [string[]]$labels, [Text.Encoding]::UTF8)
+    $flags = @("/I$build",'/nologo','/std:c++20','/utf-8','/DUNICODE','/D_UNICODE','/W4','/WX','/permissive-','/MT','/O2','/EHsc','/guard:cf')
     & cl.exe @flags /LD "$PSScriptRoot\menu.cpp" /Fe:SiriusMenu.dll /link "/DEF:$PSScriptRoot\menu.def" /guard:cf /CETCOMPAT advapi32.lib shlwapi.lib uuid.lib
     if ($LASTEXITCODE) { throw 'SiriusMenu compile failed.' }
-    & cl.exe @flags "$PSScriptRoot\smoke.cpp" /Fe:smoke.exe /link ole32.lib uuid.lib /guard:cf
+    & cl.exe @flags "$PSScriptRoot\smoke.cpp" /Fe:smoke.exe /link advapi32.lib ole32.lib uuid.lib /guard:cf
     if ($LASTEXITCODE) { throw 'COM smoke test compile failed.' }
     # Never invoke the actual app from the test. Both entry points below use the
     # smoke-test EXE. The fixture intentionally includes spaces in its path.

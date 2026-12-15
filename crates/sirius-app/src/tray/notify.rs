@@ -1,6 +1,7 @@
 //! Shell_NotifyIconW may wait on Explorer. Keep its calls serialized away
 //! from both UI pumps, including the one handling tray callbacks.
 use super::*;
+use sirius_i18n::t as tr;
 use std::{
     os::windows::io::AsRawHandle,
     sync::{atomic::AtomicBool, mpsc},
@@ -59,8 +60,6 @@ impl Worker {
                     hIcon: icon(),
                     ..Default::default()
                 };
-                let tip = wide("Sirius Workspace · 单击显隐，右键管理");
-                data.szTip[..tip.len()].copy_from_slice(&tip);
                 let mut registered = false;
                 let mut attempted = false;
                 while incoming.recv().is_ok() {
@@ -68,6 +67,12 @@ impl Worker {
                         break;
                     }
                     attempted = true;
+                    let tip = tr("Sirius Workspace · 单击显隐，右键管理");
+                    data.szTip.fill(0);
+                    for (dst, src) in data.szTip.iter_mut().zip(tip.encode_utf16()) {
+                        *dst = src;
+                    }
+                    *data.szTip.last_mut().unwrap() = 0;
                     // TaskbarCreated may repeat without losing the icon.
                     let (primary, fallback) = if registered {
                         (NIM_MODIFY, NIM_ADD)

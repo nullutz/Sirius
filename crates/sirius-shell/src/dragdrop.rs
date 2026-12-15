@@ -84,7 +84,7 @@ pub fn drag_when(
         stale: stale.clone(),
     };
     if !source.current() {
-        return Err(CHANGED.into());
+        return Err(sirius_i18n::t(CHANGED).into());
     }
     let paths = source
         .entries
@@ -93,7 +93,7 @@ pub fn drag_when(
         .collect::<Vec<_>>();
     let data = selection(&paths).map_err(|e| e.to_string())?;
     if !source.current() {
-        return Err(CHANGED.into());
+        return Err(sirius_i18n::t(CHANGED).into());
     }
     let source: IDropSource = source.into();
     unsafe {
@@ -115,7 +115,7 @@ pub fn drag_when(
         .map_err(|e| e.to_string())?;
     }
     if stale.load(Relaxed) {
-        Err(CHANGED.into())
+        Err(sirius_i18n::t(CHANGED).into())
     } else {
         Ok(())
     }

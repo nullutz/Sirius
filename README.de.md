@@ -1,4 +1,4 @@
-# Sirius Workspace 2.5.0.20
+# Sirius Workspace 2.6.0.21
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · **Deutsch** · [Español](README.es.md) · [العربية](README.ar.md)
 
@@ -10,7 +10,7 @@ Mit Sirius Workspace ordnest du die Symbole auf deinem Windows-11-Desktop (x64) 
 
 ## Erste Schritte
 
-Lade das Installationsprogramm oder die portable ZIP-Datei von [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest) herunter. Die Oberfläche ist derzeit auf vereinfachtem Chinesisch. Diese Anleitung verwendet deutsche Übersetzungen der Menüeinträge.
+Lade das Installationsprogramm oder die portable ZIP-Datei von [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest) herunter. Sirius übernimmt die Windows-Anzeigesprache und verwendet sonst Englisch. Unter **Einstellungen → Präferenzen und System → Sprache** stehen acht Sprachen zur Auswahl.
 
 1. Führe das Installationsprogramm aus oder entpacke die vollständige ZIP-Datei und öffne `sirius-app.exe`. Lass `sirius-shell.exe`, `sirius-cli.exe` und `sirius-mcp.exe` im selben Ordner. Beide Varianten verwenden dasselbe Profil deines Windows-Kontos.
 2. Wähle in einem Bereich **… → Neue Gruppe**. Klicke zum Umbenennen auf den Titel. Ziehe Symbole an die Einfügemarke oder verschiebe den ganzen Bereich über die Titelleiste.

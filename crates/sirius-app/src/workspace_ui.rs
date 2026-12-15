@@ -1,11 +1,12 @@
 use super::*;
+use sirius_i18n::{t as tr, tf};
 use sirius_render::{ChecklistItem, Component};
 use spaces::TEMPLATES;
 
 impl App {
     pub fn workspace_edit(&mut self, f: impl FnOnce(&mut Workspace) -> Result<(), String>) {
         if self.guard.frozen() {
-            return error("显示器配置正在变化，稳定后请重试。");
+            return error(tr("显示器配置正在变化，稳定后请重试。"));
         }
         self.commit_rename();
         let mut next = self.state().clone();
@@ -46,35 +47,34 @@ impl App {
         menu.line();
         let add = Menu::new();
         for (i, (_, name)) in TEMPLATES.iter().enumerate() {
-            add.item(10 + i, name, can_add, false)
+            add.item(10 + i, tr(name), can_add, false)
         }
-        menu.sub("从模板新建", add);
-        menu.item(1, "复制当前工作空间…", can_add, false);
-        menu.add(2, "重命名当前工作空间…");
+        menu.sub(tr("从模板新建"), add);
+        menu.item(1, tr("复制当前工作空间…"), can_add, false);
+        menu.add(2, tr("重命名当前工作空间…"));
         if all.len() > 1 {
-            menu.sub("移除工作空间", remove);
+            menu.sub(tr("移除工作空间"), remove);
         }
-        menu.add(3, "导出当前工作空间…");
-        menu.item(4, "导入为新工作空间…", can_add, false);
+        menu.add(3, tr("导出当前工作空间…"));
+        menu.item(4, tr("导入为新工作空间…"), can_add, false);
         menu.line();
-        menu.add(5, "平铺可见面板…");
-        menu.add(24, "管理分类规则…");
-        menu.add(6, "新建任务卡片…");
+        menu.add(5, tr("平铺可见面板…"));
+        menu.add(24, tr("管理分类规则…"));
+        menu.add(6, tr("新建任务卡片…"));
         menu.item(
             9,
-            "双击桌面空白处显隐面板",
+            tr("双击桌面空白处显隐面板"),
             !self.diagnostic,
             self.desktop_double_click_enabled(),
         );
-        menu.add(7, "全局搜索…\tCtrl+Alt+F");
-        menu.add(8, "下一个工作空间\tCtrl+Alt+→");
+        menu.add(7, tr("全局搜索…\tCtrl+Alt+F"));
+        menu.add(8, tr("下一个工作空间\tCtrl+Alt+→"));
         match menu.show(self.owner) {
             i @ 100..=131 => self.workspace_edit(|s| s.switch(all[i - 100].0)),
             i @ 200..=231 => {
                 let (id, name) = &all[i - 200];
-                if confirm(&format!(
-                    "移除「{name}」及其布局和引用？原文件保留，可以撤销。"
-                )) {
+                if confirm(&tf!("移除「{name}」及其布局和引用？原文件保留，可以撤销。"))
+                {
                     self.workspace_edit(|s| s.remove_space(*id))
                 }
             }
@@ -82,15 +82,16 @@ impl App {
                 let (key, title) = if i == 1 {
                     ("default", self.state().spaces.name.as_str())
                 } else {
-                    TEMPLATES[i - 10]
+                    let (key, title) = TEMPLATES[i - 10];
+                    (key, tr(title))
                 };
                 let name = self.state().suggested_space_name(title, i == 1);
-                if let Some(name) = prompt("新工作空间名称", &name) {
+                if let Some(name) = prompt(tr("新工作空间名称"), &name) {
                     self.workspace_edit(|s| s.new_space(name, key, i == 1).map(|_| ()))
                 }
             }
             2 => {
-                if let Some(n) = prompt("工作空间名称", &self.state().spaces.name) {
+                if let Some(n) = prompt(tr("工作空间名称"), &self.state().spaces.name) {
                     if let Err(e) = self
                         .state()
                         .check_space_name(&n, Some(self.state().spaces.id))
@@ -120,8 +121,9 @@ impl App {
                 }
             }
             5 => {
-                if confirm("按显示器平铺当前可见面板？锁定、隐藏和离线面板保留原位。可以一步撤销。")
-                {
+                if confirm(tr(
+                    "按显示器平铺当前可见面板？锁定、隐藏和离线面板保留原位。可以一步撤销。",
+                )) {
                     let ids = self
                         .panels
                         .iter()
@@ -141,14 +143,14 @@ impl App {
     }
     pub fn toggle_share(&mut self, id: Id) {
         if self.state().spaces.shared.contains(&id) {
-            if confirm(
+            if confirm(tr(
                 "结束共享，仅在当前工作空间保留面板？其他工作空间会移除该引用和相关规则，可以撤销。",
-            ) {
+            )) {
                 self.edit(|s| s.remove_shared(id));
             }
-        } else if confirm(
+        } else if confirm(tr(
             "将面板共享到所有工作空间？标题、外观和固定内容将同步，各空间仍分别保存位置、可见性和分类规则。",
-        ) {
+        )) {
             self.edit(|s| {
                 s.spaces.shared.insert(id);
             });
@@ -157,9 +159,9 @@ impl App {
     pub fn new_card(&mut self, panel: Option<Id>) {
         let Some(text) = prompt(
             if panel.is_some() {
-                "新增待办"
+                tr("新增待办")
             } else {
-                "新任务卡片的第一项待办"
+                tr("新任务卡片的第一项待办")
             },
             "",
         ) else {
@@ -184,9 +186,9 @@ impl App {
                     .panels
                     .iter_mut()
                     .find(|p| p.id == id)
-                    .ok_or("面板不存在")?;
+                    .ok_or(tr("面板不存在"))?;
                 let Kind::Widget(v) = &mut p.kind else {
-                    return Err("请选择任务卡片".into());
+                    return Err(tr("请选择任务卡片").into());
                 };
                 if let Some(Component::Checklist { items }) = v
                     .iter_mut()
@@ -210,9 +212,9 @@ impl App {
                         },
                         &occupied,
                     )
-                    .ok_or("没有可用的面板位置")?;
+                    .ok_or(tr("没有可用的面板位置"))?;
                 let p = s.panels.iter_mut().find(|p| p.id == id).unwrap();
-                p.title = "今日任务".into();
+                p.title = tr("今日任务").into();
                 p.kind = Kind::Widget(vec![
                     Component::ProgressBar { value: 0.0 },
                     Component::Checklist { items: vec![item] },

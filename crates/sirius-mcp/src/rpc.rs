@@ -107,9 +107,9 @@ pub async fn dispatch(transport: Transport<'_>, req: Value) -> Option<Value> {
             json!({"isError":reply["ok"]!=true,"content":[{"type":"text","text":reply.to_string()}],"structuredContent":reply})
         }
         "resources/list" => json!({"resources":catalog::RESOURCES.iter().map(|(uri,name)|
-            json!({"uri":uri,"name":name,"mimeType":"application/json"})).collect::<Vec<_>>()}),
+            json!({"uri":uri,"name":sirius_i18n::t(name),"mimeType":"application/json"})).collect::<Vec<_>>()}),
         "resources/templates/list" => {
-            json!({"resourceTemplates":[{"uriTemplate":"sirius://panels/{id}","name":"面板详情","mimeType":"application/json"}]})
+            json!({"resourceTemplates":[{"uriTemplate":"sirius://panels/{id}","name":sirius_i18n::t("面板详情"),"mimeType":"application/json"}]})
         }
         "resources/read" => {
             let Some(uri) = params["uri"]

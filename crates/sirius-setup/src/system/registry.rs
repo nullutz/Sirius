@@ -30,7 +30,9 @@ fn optional<T>(value: windows_registry::Result<T>) -> io::Result<Option<T>> {
 }
 
 fn conflict() -> io::Error {
-    io::Error::other("系统入口属于其他安装位置或已被修改。请检查 Windows 的已安装应用和桌面菜单。")
+    io::Error::other(sirius_i18n::t(
+        "系统入口属于其他安装位置或已被修改。请检查 Windows 的已安装应用和桌面菜单。",
+    ))
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -196,7 +198,11 @@ impl Classic {
             let prior = old
                 .and_then(|old| old.labels.get(i))
                 .map_or(label, String::as_str);
-            values(&sub, &[("MUIVerb", label), ("MUIVerb", prior)])?;
+            let mut labels = sirius_i18n::Language::ALL
+                .map(|lang| ("MUIVerb", sirius_i18n::translate(lang, label)))
+                .to_vec();
+            labels.push(("MUIVerb", prior));
+            values(&sub, &labels)?;
             if let Some(cmd) = child(&sub, "command")? {
                 check_key(&cmd, &[""], 0)?;
                 let new_id = sirius_menu::IDS[i];

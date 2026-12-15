@@ -17,7 +17,9 @@ const REGISTERING: &str = "registering";
 const MAX_UNDO: u64 = 1024 * 1024;
 
 fn invalid() -> io::Error {
-    io::Error::other("安装事务或相关文件已变化。已保留原始备份，请检查安装目录。")
+    io::Error::other(sirius_i18n::t(
+        "安装事务或相关文件已变化。已保留原始备份，请检查安装目录。",
+    ))
 }
 
 fn directory(path: &Path) -> io::Result<()> {
@@ -231,7 +233,7 @@ pub(super) fn recover(paths: &Paths) -> io::Result<()> {
         &paths.program,
         &files::owned_names().chain([RECEIPT]).collect::<Vec<_>>(),
     )?;
-    intent.links.check(&paths.links, &LINKS.map(|l| l.0))?;
+    intent.links.check(&paths.links, &shortcut_names())?;
     let marker = intent.files.stage.join(REGISTERING);
     let registered = regular(&marker)?;
     intent.links.undo()?;

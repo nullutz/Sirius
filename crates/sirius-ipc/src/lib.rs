@@ -1,6 +1,21 @@
 //! Authenticated, local-only control channel. One request per connection.
 //! No cleartext credentials on the pipe, retries of submitted requests or unbounded workers.
 pub mod catalog;
+
+/// Shared by both command-line front ends. Tool and field names stay literal.
+pub fn connection_help() -> &'static str {
+    sirius_i18n::t(
+        "在 Sirius 设置中开启 CLI / MCP 接入后，同目录的客户端会自动连接。如已设置 SIRIUS_TOKEN，则只使用指定令牌。",
+    )
+}
+
+pub fn icon_help() -> String {
+    [
+        "图标查询和整理需 L2。用 list_desktop_items 或 search_desktop_items 获取名称、item_id 和 position。assigned 表示手工归组，pinned 表示置顶。",
+        "move_desktop_items 可跨分组移动，省略 position 时追加。reorder_desktop_items 在原面板内调序，每项须指定从 0 开始的 position。",
+        "pin_desktop_items 置顶，unpin_desktop_items 取消置顶并保留归属。reset_desktop_items 恢复自动分类或移除外部引用。建议带上查询返回的 item_id，先用 preview=true 预览。",
+    ].map(sirius_i18n::t).join("\n")
+}
 mod discovery;
 mod local;
 use hmac::{Hmac, KeyInit, Mac};
@@ -31,7 +46,8 @@ type Signer = Hmac<Sha256>;
 
 fn random() -> io::Result<Nonce> {
     let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).map_err(|_| io::Error::other("系统随机数不可用"))?;
+    getrandom::fill(&mut bytes)
+        .map_err(|_| io::Error::other(sirius_i18n::t("系统随机数不可用")))?;
     Ok(bytes)
 }
 
@@ -52,7 +68,7 @@ pub fn env_token() -> Result<String, String> {
     std::env::var("SIRIUS_TOKEN")
         .ok()
         .filter(|t| valid(t))
-        .ok_or_else(|| "请设置有效的 SIRIUS_TOKEN 环境变量".into())
+        .ok_or_else(|| sirius_i18n::t("请设置有效的 SIRIUS_TOKEN 环境变量").into())
 }
 
 /// Resolve at the point of use. A configured secret (including a malformed
@@ -62,8 +78,11 @@ pub fn local_token() -> Result<String, String> {
         return env_token();
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    discovery::read(exe.parent().ok_or("无法定位程序目录")?).map_err(|_| {
-        "无法连接同目录的 Sirius。请启动主程序，在「设置 → 控制与自动化」开启 L0 本机接入。".into()
+    discovery::read(exe.parent().ok_or(sirius_i18n::t("无法定位程序目录"))?).map_err(|_| {
+        sirius_i18n::t(
+            "无法连接同目录的 Sirius。请启动主程序，在「设置 → 控制与自动化」开启 L0 本机接入。",
+        )
+        .into()
     })
 }
 
@@ -76,10 +95,10 @@ struct Auth(Signer);
 impl Auth {
     fn from(token: &str) -> Result<Self, String> {
         if !valid(token) {
-            return Err("接入令牌应为 64 个十六进制字符".into());
+            return Err(sirius_i18n::t("接入令牌应为 64 个十六进制字符").into());
         }
         Ok(Self(
-            Signer::new_from_slice(token.as_bytes()).map_err(|_| "无效令牌")?,
+            Signer::new_from_slice(token.as_bytes()).map_err(|_| sirius_i18n::t("无效令牌"))?,
         ))
     }
     fn address(&self) -> String {
@@ -130,14 +149,16 @@ impl Session {
         pipe.read_exact(&mut bytes).await?;
         self.sign(role, &bytes)
             .verify_slice(&tag)
-            .map_err(|_| io::Error::other("消息认证失败"))?;
+            .map_err(|_| io::Error::other(sirius_i18n::t("消息认证失败")))?;
         Ok(serde_json::from_slice(&bytes)?)
     }
 }
 
 fn check_size(n: usize) -> io::Result<()> {
     if !(1..=MAX_FRAME).contains(&n) {
-        Err(io::Error::other("消息为空或超过 1 MiB 限制"))
+        Err(io::Error::other(sirius_i18n::t(
+            "消息为空或超过 1 MiB 限制",
+        )))
     } else {
         Ok(())
     }
@@ -160,7 +181,11 @@ async fn exchange(key: Auth, data: Vec<u8>) -> io::Result<Value> {
             match ClientOptions::new().security_qos_flags(0).open(&name) {
                 Ok(pipe) => break pipe,
                 Err(e) if e.raw_os_error() == Some(231) => sleep(Duration::from_millis(10)).await,
-                Err(_) => return Err(io::Error::other("连接失败，请检查 Sirius、授权开关和令牌")),
+                Err(_) => {
+                    return Err(io::Error::other(sirius_i18n::t(
+                        "连接失败，请检查 Sirius、授权开关和令牌",
+                    )));
+                }
             }
         };
         let client = random()?;
@@ -177,7 +202,7 @@ async fn exchange(key: Auth, data: Vec<u8>) -> io::Result<Value> {
         session
             .sign(b"server", b"")
             .verify_slice(&tag)
-            .map_err(|_| io::Error::other("服务端认证失败"))?;
+            .map_err(|_| io::Error::other(sirius_i18n::t("服务端认证失败")))?;
         session.send(&mut pipe, b"request", &data).await?;
         Ok::<_, io::Error>((pipe, session))
     })
@@ -193,9 +218,9 @@ pub async fn request_async(token: &str, request: &Value) -> Result<Value, String
     let key = Auth::from(token)?;
     let data = serde_json::to_vec(request).map_err(|e| e.to_string())?;
     check_size(data.len()).map_err(|e| e.to_string())?;
-    exchange(key, data)
-        .await
-        .map_err(|e| format!("IPC 错误 ({e})。若写入结果未知，请沿用原 operation_id 重试。"))
+    exchange(key, data).await.map_err(|e| {
+        sirius_i18n::tf!("IPC 错误 ({e})。若写入结果未知，请沿用原 operation_id 重试。")
+    })
 }
 
 /// Blocking API. Call from a worker, never the desktop UI thread.
@@ -211,7 +236,7 @@ pub fn request(token: &str, request: &Value) -> Result<Value, String> {
                 .spawn_scoped(scope, run)
                 .map_err(|e| e.to_string())?
                 .join()
-                .map_err(|_| "IPC 线程异常")?
+                .map_err(|_| sirius_i18n::t("IPC 线程异常"))?
         })
     } else {
         run()
@@ -243,7 +268,7 @@ async fn handle(
     let (reply, _permit) = timeout(COMMAND, job).await??;
     let data = match serde_json::to_vec(&reply) {
         Ok(bytes) if bytes.len() <= MAX_FRAME => bytes,
-        _ => json!({"ok":false,"error":"响应超过 1 MiB 或序列化失败，请缩小查询范围"})
+        _ => json!({"ok":false,"error":sirius_i18n::t("响应超过 1 MiB 或序列化失败，请缩小查询范围")})
             .to_string()
             .into_bytes(),
     };
@@ -355,7 +380,9 @@ fn start(
         stop: Some(stop),
         worker: Some(worker),
     };
-    started.recv_timeout(IO).map_err(|_| "IPC 启动超时")??;
+    started
+        .recv_timeout(IO)
+        .map_err(|_| sirius_i18n::t("IPC 启动超时"))??;
     Ok(server)
 }
 

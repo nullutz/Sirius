@@ -2,6 +2,7 @@
 //! visible bitmaps local to their Direct2D render target.
 mod widget;
 use crate::{Hit, Icon, Layout, View, layout::px};
+use sirius_i18n::{Language, current, t};
 use std::collections::HashMap;
 use windows::{
     Win32::Graphics::{
@@ -9,11 +10,22 @@ use windows::{
         DirectWrite::*,
         Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
     },
-    core::{Result, w},
+    core::{HSTRING, Result, w},
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
 const TITLE_SIZE: f32 = 14.;
+
+// Keep measuring, rendering and card wrapping on the same DirectWrite
+// locale. The symbols in the control strip always keep their LTR order.
+pub(crate) fn reading_direction(format: &IDWriteTextFormat, language: Language) -> Result<()> {
+    if language == Language::Ar {
+        unsafe {
+            format.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+        }
+    }
+    Ok(())
+}
 
 /// Measure with the same DirectWrite family, weight and scale used by the
 /// header. Cache the result so pointer motion never rebuilds a text layout.
@@ -22,13 +34,14 @@ pub(crate) fn title_width(title: &str, dpi: u32) -> i32 {
         return 0;
     }
     thread_local! {
-        static WIDTHS:std::cell::RefCell<Vec<(String,u32,i32)>>=const {std::cell::RefCell::new(Vec::new())};
+        static WIDTHS:std::cell::RefCell<Vec<(String,u32,Language,i32)>>=const {std::cell::RefCell::new(Vec::new())};
     }
+    let language = current();
     if let Some(width) = WIDTHS.with_borrow(|widths| {
         widths
             .iter()
-            .find(|(s, d, _)| s == title && *d == dpi)
-            .map(|e| e.2)
+            .find(|(s, d, lang, _)| s == title && *d == dpi && *lang == language)
+            .map(|e| e.3)
     }) {
         return width;
     }
@@ -42,8 +55,9 @@ pub(crate) fn title_width(title: &str, dpi: u32) -> i32 {
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 TITLE_SIZE * dpi.clamp(48, 768) as f32 / 96.,
-                w!("zh-CN"),
+                &HSTRING::from(language.code()),
             )?;
+            reading_direction(&format, language)?;
             format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             let text: Vec<_> = title.encode_utf16().take(1024).collect();
             let line = factory.CreateTextLayout(&text, &format, 65536., 1024.)?;
@@ -57,7 +71,7 @@ pub(crate) fn title_width(title: &str, dpi: u32) -> i32 {
         if widths.len() >= 128 {
             widths.remove(0);
         }
-        widths.push((title.to_owned(), dpi, measured));
+        widths.push((title.to_owned(), dpi, language, measured));
     });
     measured
 }
@@ -152,6 +166,7 @@ enum Font {
 
 struct Fonts {
     dpi: u32,
+    language: Language,
     factory: IDWriteFactory,
     formats: Vec<IDWriteTextFormat>,
     labels: HashMap<String, PreparedText>,
@@ -171,6 +186,8 @@ const MAX_HEADER: usize = 8;
 
 impl Fonts {
     fn new(dpi: u32) -> Result<Self> {
+        let language = current();
+        let locale = HSTRING::from(language.code());
         unsafe {
             let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let mut formats = Vec::new();
@@ -201,8 +218,11 @@ impl Fonts {
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
                     size * dpi.clamp(48, 768) as f32 / 96.,
-                    w!("zh-CN"),
+                    &locale,
                 )?;
+                if !symbol {
+                    reading_direction(&f, language)?;
+                }
                 f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                 // Reserve two lines even for fonts with tall CJK line metrics.
                 if matches!(face, Font::Grid) {
@@ -235,6 +255,7 @@ impl Fonts {
             }
             Ok(Self {
                 dpi,
+                language,
                 factory,
                 formats,
                 labels: HashMap::new(),
@@ -608,7 +629,7 @@ impl Canvas {
             self.surface(bounds, dip(7), Some(p.hover), Some(p.accent));
             let active;
             let (txt, ink) = if v.search.is_empty() {
-                ("▏搜索文件名", p.muted)
+                (t("▏搜索文件名"), p.muted)
             } else if v.searching {
                 active = format!("{}▏", v.search);
                 (active.as_str(), p.foreground)
@@ -732,9 +753,9 @@ impl Canvas {
             let hint = if !v.status.is_empty() {
                 v.status
             } else if !v.search.is_empty() {
-                "未找到匹配的文件"
+                t("未找到匹配的文件")
             } else {
-                "暂无项目"
+                t("暂无项目")
             };
             self.text(inset(l.body, dip(8)), Font::Center, hint, p.muted);
         } else if v.reflow.is_empty() {
@@ -812,7 +833,7 @@ impl Canvas {
 
     pub(crate) fn draw(&mut self, v: &View<'_>) -> Result<()> {
         let l = v.layout();
-        if self.fonts.dpi != v.dpi {
+        if self.fonts.dpi != v.dpi || self.fonts.language != current() {
             self.fonts = Fonts::new(v.dpi)?;
         }
         self.generation = self.generation.wrapping_add(1);

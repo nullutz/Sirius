@@ -184,6 +184,39 @@ fn exercise(token: u128) {
     let other = dir.join("portable").join("sirius-app.exe");
     assert!(!can_manage(&other).unwrap());
     assert!(can_manage(&exe).unwrap());
+
+    // Exercise persistence in the redirected hive only. A second copy must
+    // never relabel the first copy's registered desktop commands.
+    let shell = HKCU.open(CLASSIC).unwrap().open("shell").unwrap();
+    let mut previous = sirius_i18n::Language::ZhCn;
+    for lang in sirius_i18n::Language::ALL {
+        sirius_i18n::set_preference(Some(lang)).unwrap();
+        assert_eq!(preferences.get_string("Language").unwrap(), lang.code());
+        sirius_i18n::init();
+        assert_eq!(sirius_i18n::current(), lang);
+        assert_eq!(sirius_i18n::preference(), Some(lang));
+        assert!(!sirius_menu::refresh_language_quiet(&other));
+        assert_eq!(
+            shell.open("03").unwrap().get_string("MUIVerb").unwrap(),
+            sirius_i18n::translate(previous, COMMANDS[2])
+        );
+        assert_eq!(sirius_menu::refresh_language_quiet(&exe), previous != lang);
+        assert!(!sirius_menu::refresh_language_quiet(&exe));
+        for (i, key) in COMMANDS.iter().enumerate() {
+            let verb = shell.open(format!("{:02}", i + 1)).unwrap();
+            let label = verb.get_string("MUIVerb").unwrap();
+            assert_eq!(label, sirius_i18n::t(key));
+            assert_eq!(
+                verb.open("command").unwrap().get_string("").unwrap(),
+                format!("\"{}\" --command {}", exe.display(), sirius_menu::IDS[i])
+            );
+        }
+        previous = lang;
+    }
+    drop(shell);
+    sirius_i18n::set_preference(None).unwrap();
+    sirius_i18n::init();
+    assert_eq!(sirius_i18n::preference(), None);
     assert!(owns_startup(&exe) && !owns_startup(&other));
     for requested in [true, false] {
         assert!(configure_quiet(&other, requested).is_err());

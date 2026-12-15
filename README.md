@@ -1,4 +1,4 @@
-# Sirius Workspace 2.5.0.20
+# Sirius Workspace 2.6.0.21
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
@@ -10,7 +10,7 @@ Sirius Workspace organizes your Windows 11 x64 desktop into panels. Give each wo
 
 ## Get started
 
-Download the installer or portable ZIP from [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest). The app currently uses Simplified Chinese. This guide translates the menu labels into English.
+Download the installer or portable ZIP from [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest). Sirius follows the Windows display language and uses English if it is unsupported. Choose any of the eight languages in **Settings → Preferences and system → Language**.
 
 1. Run the installer or extract the entire portable ZIP and open `sirius-app.exe`. Keep `sirius-shell.exe`, `sirius-cli.exe` and `sirius-mcp.exe` beside it. Both editions use the same profile for your Windows account.
 2. In any panel, choose **… → New group**. Click the title to rename it. Drag icons to the insertion line, or drag the title bar to move the panel.

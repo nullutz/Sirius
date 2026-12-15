@@ -125,7 +125,9 @@ impl Sink {
             let entries: Result<Vec<_>, _> = paths.iter().map(|p| Entry::read(p)).collect();
             sink.send(match entries {
                 Ok(items) => Reply::Pin(target, items),
-                Err(_) => Reply::Alert("部分文件无法读取，已取消本次分组操作。".into()),
+                Err(_) => {
+                    Reply::Alert(sirius_i18n::t("部分文件无法读取，已取消本次分组操作。").into())
+                }
             });
         });
     }
@@ -196,7 +198,7 @@ impl Writer {
                     }
                 }
             }
-            Err("存储线程意外停止".into())
+            Err(sirius_i18n::t("存储线程意外停止").into())
         });
         Self {
             tx,
@@ -216,7 +218,7 @@ impl Writer {
         job: impl FnOnce() -> Result<Snapshot, String> + Send + 'static,
     ) -> Result<(), String> {
         if self.snapshot_pending {
-            return Err("有快照正在读写，请稍后再试。".into());
+            return Err(sirius_i18n::t("有快照正在读写，请稍后再试。").into());
         }
         // A user-selected path may stall on a network drive. Keep it out of
         // the ordered profile/receipt queue, without allocating a permanent
@@ -227,35 +229,40 @@ impl Writer {
             .name("snapshot".into())
             .spawn(move || {
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
-                    .unwrap_or_else(|_| Err("快照读写异常中止，请核对文件后重试。".into()));
+                    .unwrap_or_else(|_| {
+                        Err(sirius_i18n::t("快照读写异常中止，请核对文件后重试。").into())
+                    });
                 sink.send(Reply::Snapshot(outcome));
             })
-            .map_err(|e| format!("无法启动快照读写。\n{e}"))?;
+            .map_err(|e| sirius_i18n::tf!("无法启动快照读写。\n{e}"))?;
         self.snapshot_pending = true;
         Ok(())
     }
     pub fn import(&mut self, path: PathBuf, add: bool) -> Result<(), String> {
         self.snapshot(move || {
-            let w = sirius_storage::import::<Workspace>(&path)
-                .map_err(|_| "无法打开快照，请检查文件类型、内容和校验码。".to_string())?;
+            let w = sirius_storage::import::<Workspace>(&path).map_err(|_| {
+                sirius_i18n::t("无法打开快照，请检查文件类型、内容和校验码。").to_string()
+            })?;
             Ok(Snapshot::Imported(Box::new(w), add))
         })
     }
     pub fn export(&mut self, rev: u64, live: Arc<Workspace>, path: PathBuf) -> Result<(), String> {
         self.snapshot(move || {
             sirius_storage::export(&path, rev, &*live)
-                .map_err(|e| format!("导出失败，未覆盖原文件。\n{e}"))?;
+                .map_err(|e| sirius_i18n::tf!("导出失败，未覆盖原文件。\n{e}"))?;
             Ok(Snapshot::Exported(path))
         })
     }
     pub fn send(&self, msg: Disk) {
         if self.tx.send(msg).is_err() {
-            error("存储线程不可用，请尽快导出快照。")
+            error(sirius_i18n::t("存储线程不可用，请尽快导出快照。"))
         }
     }
     pub fn close(self) -> Result<(), String> {
         let _ = self.tx.send(Disk::Close);
-        self.join.join().map_err(|_| "存储服务退出异常")?
+        self.join
+            .join()
+            .map_err(|_| sirius_i18n::t("存储服务退出异常"))?
     }
 }
 fn log(root: &Path, name: &'static str, metrics: serde_json::Value) {

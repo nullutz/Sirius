@@ -192,13 +192,13 @@ impl Registry {
                 let s = &signatures[index];
                 if rank == 1 {
                     if m.identity_conflict {
-                        return Err("显示器标识与缓存信息不一致。请等待驱动就绪或在设置中手动绑定，原布局已保护。".into());
+                        return Err(sirius_i18n::t("显示器标识与缓存信息不一致。请等待驱动就绪或在设置中手动绑定，原布局已保护。").into());
                     }
                     if let Some(old) =
                         self.upgrade_match(m, s, &historic[index], &historic, &signatures)?
                     {
                         if !assigned.insert(old.clone()) {
-                            return Err(AMBIGUOUS.into());
+                            return Err(sirius_i18n::t(AMBIGUOUS).into());
                         }
                         m.id = old;
                         continue;
@@ -221,7 +221,7 @@ impl Registry {
                             .filter(|(id, k)| k.automatic(id) && k.original_serial(id) == s.serial);
                         match (same.next(), same.next()) {
                             (Some((_, k)), None) if k.serial == s.serial && !k.compatible(s) => {
-                                return Err(AMBIGUOUS.into());
+                                return Err(sirius_i18n::t(AMBIGUOUS).into());
                             }
                             (Some((id, _)), None) => Some(id.clone()),
                             (None, _) if candidates().next().is_none() => {
@@ -257,14 +257,14 @@ impl Registry {
                                 ));
                                 Some(format!("m-{key}"))
                             }
-                            _ => return Err(AMBIGUOUS.into()),
+                            _ => return Err(sirius_i18n::t(AMBIGUOUS).into()),
                         }
                     }
                     _ => None,
                 };
                 if let Some(id) = id {
                     if !assigned.insert(id.clone()) {
-                        return Err(AMBIGUOUS.into());
+                        return Err(sirius_i18n::t(AMBIGUOUS).into());
                     }
                     m.id = id;
                 }
@@ -275,7 +275,7 @@ impl Registry {
         if t.valid() {
             Ok(t)
         } else {
-            Err("显示器几何信息无效，已保护原布局。".into())
+            Err(sirius_i18n::t("显示器几何信息无效，已保护原布局。").into())
         }
     }
 
@@ -307,7 +307,7 @@ impl Registry {
                 && (k.model == current.model || k.model == current.name)
                 && k.serial == hash(&format!("{}/{text}", k.model))
             {
-                return Err(AMBIGUOUS.into());
+                return Err(sirius_i18n::t(AMBIGUOUS).into());
             }
             if !old.is_empty() && k.model == current.name && k.model == k.name && k.serial == old {
                 if k.original_serial(id) != old
@@ -316,7 +316,7 @@ impl Registry {
                     || active.iter().filter(|s| s.serial == current.serial).count() != 1
                     || matched.is_some()
                 {
-                    return Err(AMBIGUOUS.into());
+                    return Err(sirius_i18n::t(AMBIGUOUS).into());
                 }
                 matched = Some(id.clone());
             }

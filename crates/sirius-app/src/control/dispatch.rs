@@ -14,7 +14,7 @@ pub(super) struct Command {
 }
 
 pub(super) fn read<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    serde_json::from_value(v.clone()).map_err(|_| "参数缺失、未知或类型不正确".into())
+    serde_json::from_value(v.clone()).map_err(|_| tr("参数缺失、未知或类型不正确").into())
 }
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
@@ -56,7 +56,7 @@ fn create(v: &mut Workspace, t: &Topology) -> Result<Id, String> {
         h: 1,
     };
     v.new_group(t, false, anchor, &occupied)
-        .ok_or_else(|| "无法创建，已达上限或显示器不可用".into())
+        .ok_or_else(|| tr("无法创建，已达上限或显示器不可用").into())
 }
 
 fn patch(v: &mut Workspace, t: &Topology, op: Patch) -> Result<Id, String> {
@@ -64,20 +64,20 @@ fn patch(v: &mut Workspace, t: &Topology, op: Patch) -> Result<Id, String> {
         Some(id) => id,
         None => create(v, t)?,
     };
-    let p = v.panel(id).ok_or("找不到面板")?;
+    let p = v.panel(id).ok_or(tr("找不到面板"))?;
     if (p.locked && op.locked == Some(false))
         || ((p.locked || v.locked) && (op.rect.is_some() || op.visible.is_some()))
     {
-        return Err("布局已锁定".into());
+        return Err(tr("布局已锁定").into());
     }
     if op.rect.is_some() || op.visible.is_some() {
         let (origin, visible, parked) = v.placement(t, id);
         if parked {
-            return Err("离线面板需先由用户召回".into());
+            return Err(tr("离线面板需先由用户召回").into());
         }
         let rect = op.rect.unwrap_or(origin);
         if !rect.valid() {
-            return Err("无效矩形".into());
+            return Err(tr("无效矩形").into());
         }
         let m = t.target(rect, None);
         if op.rect.is_some()
@@ -85,7 +85,7 @@ fn patch(v: &mut Workspace, t: &Topology, op: Patch) -> Result<Id, String> {
                 || rect.w < 206 * m.dpi as i32 / 96
                 || rect.h < 112 * m.dpi as i32 / 96)
         {
-            return Err("尺寸过小或超出工作区".into());
+            return Err(tr("尺寸过小或超出工作区").into());
         }
         if op.rect.is_none() && v.layouts.resolve(t, id).is_some() {
             v.layouts.set_visible(t, id, op.visible.unwrap_or(visible));
@@ -118,7 +118,7 @@ pub(super) fn organize(v: &mut Workspace, a: &Value) -> Result<Value, String> {
     v.organize();
     let groups: Vec<Group> = a.get("groups").map(read).transpose()?.unwrap_or_default();
     if groups.len() > 16 {
-        return Err("单次最多追加 16 条规则".into());
+        return Err(tr("单次最多追加 16 条规则").into());
     }
     for group in groups {
         if !(1..=32).contains(&group.extensions.len())
@@ -129,15 +129,15 @@ pub(super) fn organize(v: &mut Workspace, a: &Value) -> Result<Value, String> {
                         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
             })
         {
-            return Err("扩展名需为不带点的字母、数字、下划线或连字符".into());
+            return Err(tr("扩展名需为不带点的字母、数字、下划线或连字符").into());
         }
-        let mut matches = v
-            .panels
-            .iter()
-            .filter(|p| p.title == group.panel_title && v.group(p.id));
-        let panel = matches.next().ok_or("没有找到目标分组")?.id;
+        let mut matches = v.panels.iter().filter(|p| {
+            v.group(p.id)
+                && (p.title == group.panel_title || p.display_title() == group.panel_title)
+        });
+        let panel = matches.next().ok_or(tr("没有找到目标分组"))?.id;
         if matches.next().is_some() {
-            return Err("目标名称不唯一".into());
+            return Err(tr("目标名称不唯一").into());
         }
         let rule = sirius_index::Rule {
             panel,
@@ -149,7 +149,7 @@ pub(super) fn organize(v: &mut Workspace, a: &Value) -> Result<Value, String> {
         }
     }
     if v.rules.len() > 128 || v.panels.len() > 128 {
-        return Err("超出分组或规则数量上限".into());
+        return Err(tr("超出分组或规则数量上限").into());
     }
     Ok(
         json!({"added":v.panels.len()-n,"pinned":v.pins.len(),"added_rules":v.rules.len()-before,"rules":v.rules.len(),"changes_files":false}),
@@ -158,11 +158,11 @@ pub(super) fn organize(v: &mut Workspace, a: &Value) -> Result<Value, String> {
 
 pub(super) fn save_layout_snapshot(v: &mut Workspace, name: String) -> Result<(), String> {
     if v.spaces.snapshots.contains_key(&name) {
-        return Err("快照名已存在".into());
+        return Err(tr("快照名已存在").into());
     }
     let limit = crate::spaces::MAX_LAYOUT_SNAPSHOTS;
     if v.spaces.snapshots.len() >= limit {
-        return Err(format!(
+        return Err(tf!(
             "当前工作空间已有 {limit} 份命名布局快照。请先用 get_topology_and_layout 核对名称，再用 delete_layout_snapshot 移除不再需要的快照。"
         ));
     }
@@ -176,9 +176,9 @@ pub(super) fn restore_layout_snapshot(
     t: &Topology,
     name: &str,
 ) -> Result<usize, String> {
-    let snapshot = v.spaces.snapshots.get(name).ok_or("找不到快照")?;
+    let snapshot = v.spaces.snapshots.get(name).ok_or(tr("找不到快照"))?;
     if v.locked {
-        return Err("布局已锁定".into());
+        return Err(tr("布局已锁定").into());
     }
     let restored = v.layouts.restore_snapshot(
         t,
@@ -186,7 +186,7 @@ pub(super) fn restore_layout_snapshot(
         v.panels.iter().filter(|p| !p.locked).map(|p| p.id),
     );
     if restored == 0 {
-        return Err("没有可恢复的在线面板".into());
+        return Err(tr("没有可恢复的在线面板").into());
     }
     Ok(restored)
 }
@@ -199,12 +199,12 @@ pub(super) fn delete_layout_snapshot(
     name: &str,
 ) -> Result<(), String> {
     if workspace_id != v.spaces.id {
-        return Err("当前工作空间与请求不符，请重新读取布局".into());
+        return Err(tr("当前工作空间与请求不符，请重新读取布局").into());
     }
     v.spaces
         .snapshots
         .remove(name)
-        .ok_or("找不到指定的命名布局快照")?;
+        .ok_or(tr("找不到指定的命名布局快照"))?;
     Ok(())
 }
 
@@ -217,7 +217,7 @@ fn apply(c: &Control, v: &mut Workspace, t: &Topology, cmd: &Command) -> Result<
         || nested.get("operation_id").is_some()
         || nested.get("expected_revision").is_some()
     {
-        return Err("子命令格式无效".into());
+        return Err(tr("子命令格式无效").into());
     }
     nested["expected_revision"] = 0.into();
     nested["operation_id"] = "batch".into();
@@ -248,20 +248,20 @@ fn apply(c: &Control, v: &mut Workspace, t: &Topology, cmd: &Command) -> Result<
             if tool == "update_panel" && p.panel_id.is_none()
                 || tool == "create_panel" && p.title.is_none()
             {
-                return Err("面板参数无效".into());
+                return Err(tr("面板参数无效").into());
             }
             let id = patch(v, t, p)?;
             Ok(json!({"panel_id":id}))
         }
         "delete_panel" => {
             let id = read(&a["panel_id"])?;
-            let p = v.panel(id).ok_or("找不到面板")?;
+            let p = v.panel(id).ok_or(tr("找不到面板"))?;
             if p.kind == Kind::Builtin(Category::Inbox)
                 || p.locked
                 || v.locked
                 || v.spaces.shared.contains(&id)
             {
-                return Err("不能远程移除收件箱、锁定或共享的面板".into());
+                return Err(tr("不能远程移除收件箱、锁定或共享的面板").into());
             }
             v.remove(id);
             Ok(json!({"panel_id":id}))
@@ -273,7 +273,7 @@ fn apply(c: &Control, v: &mut Workspace, t: &Topology, cmd: &Command) -> Result<
                 if let Component::ActionButton { action_id, .. } = part
                     && !c.actions.contains_key(action_id)
                 {
-                    return Err("动作尚未在本机授权".into());
+                    return Err(tr("动作尚未在本机授权").into());
                 }
             }
             let id = match card.panel_id {
@@ -283,7 +283,7 @@ fn apply(c: &Control, v: &mut Workspace, t: &Topology, cmd: &Command) -> Result<
                 {
                     id
                 }
-                Some(_) => return Err("仅可更新现有卡片".into()),
+                Some(_) => return Err(tr("仅可更新现有卡片").into()),
                 None => create(v, t)?,
             };
             let p = v.panels.iter_mut().find(|p| p.id == id).unwrap();
@@ -307,7 +307,7 @@ fn apply(c: &Control, v: &mut Workspace, t: &Topology, cmd: &Command) -> Result<
             let restored = restore_layout_snapshot(v, t, &name)?;
             Ok(json!({"restored":restored}))
         }
-        _ => Err("不允许的事务命令".into()),
+        _ => Err(tr("不允许的事务命令").into()),
     }
 }
 
@@ -317,13 +317,13 @@ pub(super) fn transact(
     t: &Topology,
     mut cmd: Command,
 ) -> Result<Value, String> {
-    let args = cmd.arguments.as_object_mut().ok_or("参数格式不正确")?;
+    let args = cmd.arguments.as_object_mut().ok_or(tr("参数格式不正确"))?;
     args.remove("expected_revision");
     args.remove("operation_id");
     c.authorize(&cmd.tool)?;
     if cmd.tool == "undo_last_transaction" {
         if !session.undo() {
-            return Err("没有可撤销的操作".into());
+            return Err(tr("没有可撤销的操作").into());
         }
         return Ok(json!({"undone":true}));
     }
@@ -332,7 +332,7 @@ pub(super) fn transact(
     let data = if cmd.tool == "batch" {
         let items: Vec<Command> = read(&cmd.arguments["commands"])?;
         if !(1..=64).contains(&items.len()) {
-            return Err("每批限 1 到 64 个命令".into());
+            return Err(tr("每批限 1 到 64 个命令").into());
         }
         let mut results = vec![];
         let mut active = t.clone();
@@ -361,7 +361,7 @@ pub(super) fn transact(
         result
     };
     if !session.commit(&live, candidate)? {
-        return Err("没有变更，未生成可撤销的事务".into());
+        return Err(tr("没有变更，未生成可撤销的事务").into());
     }
     Ok(data)
 }
@@ -375,7 +375,7 @@ pub(super) fn resource(session: &Session, t: &Topology, uri: &str) -> Result<Val
             Kind::Virtual => "VirtualPanel",
             Kind::Widget(_) => "WidgetPanel",
         };
-        let mut out = json!({"panel_id":p.id,"title":p.title,"type":kind,"rect":rect,"visible":visible,"parked":parked,
+        let mut out = json!({"panel_id":p.id,"title":p.display_title(),"type":kind,"rect":rect,"visible":visible,"parked":parked,
         "locked":p.locked,"collapsed":p.collapsed,"list":p.list,"accent":p.accent,"opacity":p.opacity,"radius":p.radius,"icon_size":p.icon_size,
         "sort":p.sort,"shared":v.spaces.shared.contains(&p.id)});
         if p.collapsed {
@@ -394,8 +394,8 @@ pub(super) fn resource(session: &Session, t: &Topology, uri: &str) -> Result<Val
         "sirius://panels"=>Value::Array(v.panels.iter().map(|p|describe(p,false)).collect()),
         "sirius://history"=>json!({"can_undo":session.can_undo(),"transactions":session.history.events}),
         _=>{
-            let id=uri.strip_prefix("sirius://panels/").and_then(|s|s.parse().ok()).ok_or("未知资源")?;
-            describe(v.panel(id).ok_or("找不到面板")?,true)
+            let id=uri.strip_prefix("sirius://panels/").and_then(|s|s.parse().ok()).ok_or(tr("未知资源"))?;
+            describe(v.panel(id).ok_or(tr("找不到面板"))?,true)
         }
     })
 }

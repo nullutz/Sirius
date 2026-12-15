@@ -25,7 +25,13 @@ fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
             None,
             &HSTRING::from(text),
             w!("Sirius Workspace"),
-            style | MB_SETFOREGROUND,
+            style
+                | MB_SETFOREGROUND
+                | if sirius_i18n::current() == sirius_i18n::Language::Ar {
+                    MB_RTLREADING | MB_RIGHT
+                } else {
+                    MESSAGEBOX_STYLE(0)
+                },
         )
     }
 }
@@ -52,11 +58,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         };
     }
+    sirius_i18n::init();
     match run(uninstall, silent) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             if !silent {
-                message(&format!("无法完成操作。\n\n{error}"), MB_ICONERROR);
+                message(&sirius_i18n::tf!("无法完成操作。\n\n{error}"), MB_ICONERROR);
             }
             ExitCode::FAILURE
         }
@@ -78,17 +85,20 @@ fn verify_bundle(payload: &[(&str, &[u8])]) -> io::Result<()> {
         txn.commit();
         for &(name, data) in payload {
             if fs::read(root.path().join(name))? != data {
-                return Err(io::Error::other(format!("已安装组件校验失败 {name}")));
+                return Err(io::Error::other(sirius_i18n::tf!(
+                    "已安装组件校验失败 {name}"
+                )));
             }
         }
     }
-    let old = files::inspect(root.path())?.ok_or_else(|| io::Error::other("缺少安装记录。"))?;
+    let old = files::inspect(root.path())?
+        .ok_or_else(|| io::Error::other(sirius_i18n::t("缺少安装记录。")))?;
     let mut txn = files::Changes::begin(root.path())?;
     txn.uninstall(&old)?;
     txn.commit();
     drop(txn);
     if fs::read_dir(root.path())?.next().is_some() {
-        return Err(io::Error::other("临时卸载未清理全部文件。"));
+        return Err(io::Error::other(sirius_i18n::t("临时卸载未清理全部文件。")));
     }
     root.close()
 }
@@ -105,12 +115,14 @@ fn run(uninstall: bool, silent: bool) -> io::Result<()> {
         && setup.parent() == Some(location.program.as_path());
     let uninstall = uninstall || installed_copy;
     if uninstall && !upgrade {
-        return Err(io::Error::other("未找到可安全卸载的当前用户安装记录。"));
+        return Err(io::Error::other(sirius_i18n::t(
+            "未找到可安全卸载的当前用户安装记录。",
+        )));
     }
     if !uninstall && PAYLOAD.is_empty() {
-        return Err(io::Error::other(
+        return Err(io::Error::other(sirius_i18n::t(
             "此文件为开发构建，未包含安装内容。请使用发布包中的安装程序。",
-        ));
+        )));
     }
     if !uninstall {
         files::validate_payload(PAYLOAD)?;
@@ -124,21 +136,27 @@ fn run(uninstall: bool, silent: bool) -> io::Result<()> {
 
     if !silent {
         let prompt = if uninstall {
-            "卸载 Sirius Workspace 并移除开始菜单、桌面右键及自动启动入口？\n\n将保留所有用户文件、布局、设置和备份。".to_owned()
+            sirius_i18n::t("卸载 Sirius Workspace 并移除开始菜单、桌面右键及自动启动入口？\n\n将保留所有用户文件、布局、设置和备份。").to_owned()
         } else {
-            let action = if upgrade { "更新或修复" } else { "安装" };
-            let options = if upgrade {
-                "保留现有集成选项。"
+            let action = if upgrade {
+                sirius_i18n::t("更新或修复")
             } else {
-                "将创建开始菜单快捷方式并启用桌面右键菜单。"
+                sirius_i18n::t("安装")
             };
-            format!(
+            let options = if upgrade {
+                sirius_i18n::t("保留现有集成选项。")
+            } else {
+                sirius_i18n::t("将创建开始菜单快捷方式并启用桌面右键菜单。")
+            };
+            sirius_i18n::tf!(
                 "为当前用户{action} Sirius Workspace {VERSION}？\n\n{}\n\n包含主程序、恢复工具、CLI 和 MCP 服务程序。\n{options}\n保留现有布局和桌面文件。",
                 location.program.display()
             )
         };
         let prompt = if interrupted {
-            format!("检测到未完成的安装事务。将先尝试恢复上次操作前的文件和系统入口。\n\n{prompt}")
+            sirius_i18n::tf!(
+                "检测到未完成的安装事务。将先尝试恢复上次操作前的文件和系统入口。\n\n{prompt}"
+            )
         } else {
             prompt
         };
@@ -163,11 +181,11 @@ fn run(uninstall: bool, silent: bool) -> io::Result<()> {
     if !silent {
         if uninstall {
             message(
-                "已卸载 Sirius Workspace。用户文件、配置和备份已保留。",
+                sirius_i18n::t("已卸载 Sirius Workspace。用户文件、配置和备份已保留。"),
                 MB_OK | MB_ICONINFORMATION,
             );
         } else if message(
-            "Sirius Workspace 已安装。现在打开应用？",
+            sirius_i18n::t("Sirius Workspace 已安装。现在打开应用？"),
             MB_YESNO | MB_ICONINFORMATION,
         ) == IDYES
         {

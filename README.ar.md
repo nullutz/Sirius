@@ -1,4 +1,4 @@
-# Sirius Workspace 2.5.0.20
+# Sirius Workspace 2.6.0.21
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **العربية**
 
@@ -12,7 +12,7 @@
 
 ## البدء
 
-نزّل برنامج التثبيت أو ملف ZIP للنسخة المحمولة من [إصدارات GitHub](https://github.com/nullutz/Sirius/releases/latest). واجهة التطبيق حاليًا بالصينية المبسطة، وأسماء القوائم في هذا الدليل مترجمة إلى العربية.
+نزّل برنامج التثبيت أو ملف ZIP للنسخة المحمولة من [إصدارات GitHub](https://github.com/nullutz/Sirius/releases/latest). يستخدم Sirius لغة عرض Windows، أو الإنجليزية إذا لم تكن اللغة مدعومة. اختر إحدى اللغات الثماني من **الإعدادات ← التفضيلات والنظام ← اللغة**.
 
 1. شغّل برنامج التثبيت أو استخرج ملف ZIP بالكامل وافتح `sirius-app.exe`. احتفظ بالملفات `sirius-shell.exe` و`sirius-cli.exe` و`sirius-mcp.exe` في المجلد نفسه. تستخدم النسختان ملف التعريف نفسه لحسابك في Windows.
 2. افتح القائمة **… ← مجموعة جديدة** في أي لوحة. انقر على العنوان لتغييره. اسحب الأيقونات إلى خط الإدراج، أو اسحب شريط العنوان لتحريك اللوحة.

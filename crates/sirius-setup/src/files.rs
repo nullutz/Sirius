@@ -45,7 +45,9 @@ fn executable(data: &[u8], dll: bool) -> bool {
 pub fn validate_payload(payload: &[(&str, &[u8])]) -> io::Result<()> {
     let has = |required: &str| payload.iter().any(|(name, _)| *name == required);
     if REQUIRED.iter().any(|name| !has(name)) || has(MODERN[0]) != has(MODERN[1]) {
-        return Err(io::Error::other("缺少必需组件或现代菜单组件不完整。"));
+        return Err(io::Error::other(sirius_i18n::t(
+            "缺少必需组件或现代菜单组件不完整。",
+        )));
     }
     for (index, &(name, bytes)) in payload.iter().enumerate() {
         if !payload::names().any(|allowed| allowed == name)
@@ -55,7 +57,7 @@ pub fn validate_payload(payload: &[(&str, &[u8])]) -> io::Result<()> {
                 && !executable(bytes, name.ends_with(".dll"))
             || name.ends_with(".msix") && !bytes.starts_with(b"PK\x03\x04")
         {
-            return Err(io::Error::other(format!(
+            return Err(io::Error::other(sirius_i18n::tf!(
                 "安装组件重复、无效或无法识别 {name}"
             )));
         }
@@ -89,7 +91,7 @@ pub(crate) fn regular(path: &Path) -> io::Result<bool> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e),
         Ok(m) if m.file_attributes() & REPARSE == 0 && m.is_file() => Ok(true),
-        Ok(_) => Err(io::Error::other(format!(
+        Ok(_) => Err(io::Error::other(sirius_i18n::tf!(
             "拒绝覆盖链接或目录 {}",
             path.display()
         ))),
@@ -123,9 +125,9 @@ pub fn inspect(root: &Path) -> io::Result<Option<Receipt>> {
     if root.try_exists()? {
         let meta = fs::symlink_metadata(root)?;
         if !meta.is_dir() || meta.file_attributes() & REPARSE != 0 {
-            return Err(io::Error::other(
+            return Err(io::Error::other(sirius_i18n::t(
                 "目标目录是重解析点或文件，请确认安装位置。",
-            ));
+            )));
         }
     }
     let path = root.join(RECEIPT);
@@ -135,7 +137,7 @@ pub fn inspect(root: &Path) -> io::Result<Option<Receipt>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(65537).read_to_end(&mut bytes)?;
     if bytes.len() > 65536 {
-        return Err(io::Error::other("安装记录超出允许大小。"));
+        return Err(io::Error::other(sirius_i18n::t("安装记录超出允许大小。")));
     }
     let record: Receipt = serde_json::from_slice(&bytes)?;
     let has = |name: &str| record.files.contains_key(name);
@@ -150,7 +152,9 @@ pub fn inspect(root: &Path) -> io::Result<Option<Receipt>> {
             _ => true,
         }
     {
-        return Err(io::Error::other("安装记录无效。请手动检查安装目录。"));
+        return Err(io::Error::other(sirius_i18n::t(
+            "安装记录无效。请手动检查安装目录。",
+        )));
     }
     Ok(Some(record))
 }
@@ -184,7 +188,9 @@ impl Changes {
         fs::create_dir_all(root)?;
         let meta = fs::symlink_metadata(root)?;
         if !meta.is_dir() || meta.file_attributes() & REPARSE != 0 {
-            return Err(io::Error::other("不支持将安装文件写入链接目录。"));
+            return Err(io::Error::other(sirius_i18n::t(
+                "不支持将安装文件写入链接目录。",
+            )));
         }
         let scratch = tempfile::Builder::new()
             .prefix(".sirius-stage-")
@@ -246,7 +252,7 @@ impl Changes {
         drop(file);
         let checksum = hash(&path)?;
         if checksum != hex(&Sha256::digest(data)) {
-            return Err(io::Error::other("安装文件校验失败。"));
+            return Err(io::Error::other(sirius_i18n::t("安装文件校验失败。")));
         }
         Ok(checksum)
     }
@@ -259,7 +265,9 @@ impl Changes {
 
     fn receipt_hash(&self, old: Option<&Receipt>) -> io::Result<Option<String>> {
         if inspect(&self.root)?.as_ref() != old {
-            return Err(io::Error::other("安装记录已改变，已停止操作。"));
+            return Err(io::Error::other(sirius_i18n::t(
+                "安装记录已改变，已停止操作。",
+            )));
         }
         old.map(|_| hash(&self.root.join(RECEIPT))).transpose()
     }
@@ -274,7 +282,7 @@ impl Changes {
         let installed = install.then(|| hash(&self.staged(name))).transpose()?;
         let old = regular(&path)?;
         if old && expected.is_none() {
-            return Err(io::Error::other(format!(
+            return Err(io::Error::other(sirius_i18n::tf!(
                 "目标已被占用，已停止操作 {}",
                 path.display()
             )));
@@ -298,7 +306,10 @@ impl Changes {
         let backup = self.staged("old").join(name);
         let old = change.before.is_some();
         if regular(&path)? != old {
-            return Err(io::Error::other(format!("目标已变化 {}", path.display())));
+            return Err(io::Error::other(sirius_i18n::tf!(
+                "目标已变化 {}",
+                path.display()
+            )));
         }
         if old {
             move_new(&path, &backup)?;
@@ -314,7 +325,7 @@ impl Changes {
         if old {
             let backup = &self.applied.last().expect("recorded operation").backup;
             if !regular(backup)? || Some(hash(backup)?) != change.before {
-                return Err(io::Error::other(format!(
+                return Err(io::Error::other(sirius_i18n::tf!(
                     "安装文件已改变，已停止操作 {}",
                     path.display()
                 )));
@@ -327,7 +338,9 @@ impl Changes {
                 .expect("recorded operation")
                 .installed = Some(installed.clone());
             if !regular(&path)? || &hash(&path)? != installed {
-                return Err(io::Error::other("暂存文件在发布时发生变化。"));
+                return Err(io::Error::other(sirius_i18n::t(
+                    "暂存文件在发布时发生变化。",
+                )));
             }
         }
         Ok(())
@@ -364,7 +377,7 @@ impl Changes {
         drop(file);
         let checksum = hash(source)?;
         if checksum != hash(&uninstaller)? {
-            return Err(io::Error::other("卸载程序校验失败。"));
+            return Err(io::Error::other(sirius_i18n::t("卸载程序校验失败。")));
         }
         record.files.insert(UNINSTALL.into(), checksum);
         record.size_kb = size.div_ceil(1024).min(u32::MAX as u64) as u32;
@@ -378,7 +391,7 @@ impl Changes {
             }
             let path = self.root.join(name);
             if regular(&path)? && Some(&hash(&path)?) != existed {
-                return Err(io::Error::other(format!(
+                return Err(io::Error::other(sirius_i18n::tf!(
                     "为保护现有文件，已停止安装。请先移走或备份 {}",
                     path.display()
                 )));

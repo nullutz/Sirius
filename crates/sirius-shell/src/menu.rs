@@ -55,9 +55,9 @@ fn with_fallback(mut attempt: impl FnMut(bool) -> io::Result<Outcome>) -> io::Re
             return Ok(());
         }
     }
-    Err(io::Error::other(
+    Err(io::Error::other(sirius_i18n::t(
         "右键菜单与基础菜单均无法启动，请刷新后重试。",
-    ))
+    )))
 }
 
 fn supervise(mut command: Command, timeout: u32, foreground: bool) -> io::Result<Outcome> {
@@ -103,9 +103,9 @@ fn supervise(mut command: Command, timeout: u32, foreground: bool) -> io::Result
     } else if revoke() {
         Ok(Outcome::BeforeSelection)
     } else {
-        Err(io::Error::other(
+        Err(io::Error::other(sirius_i18n::t(
             "菜单操作未正常结束，文件可能已有变化。请先检查文件状态，避免重复操作。",
-        ))
+        )))
     }
 }
 
@@ -286,11 +286,21 @@ fn display(request: Request<'_>, x: i32, y: i32, basic: bool) -> WinResult<()> {
                     popup.0,
                     MF_STRING,
                     2,
-                    w!("在文件资源管理器中显示全部选中项"),
+                    &HSTRING::from(sirius_i18n::t("在文件资源管理器中显示全部选中项")),
                 )?;
             } else {
-                AppendMenuW(popup.0, MF_STRING, 1, w!("打开"))?;
-                AppendMenuW(popup.0, MF_STRING, 2, w!("打开文件所在位置"))?;
+                AppendMenuW(
+                    popup.0,
+                    MF_STRING,
+                    1,
+                    &HSTRING::from(sirius_i18n::t("打开")),
+                )?;
+                AppendMenuW(
+                    popup.0,
+                    MF_STRING,
+                    2,
+                    &HSTRING::from(sirius_i18n::t("打开文件所在位置")),
+                )?;
             }
             None
         } else {

@@ -1,6 +1,7 @@
 //! Shared discovery catalog. The app is authoritative for authorization and
 //! validation, including nested commands and writes already in flight.
 use serde_json::{Value, json};
+use sirius_i18n::{Language, t, tf, translate};
 use std::sync::OnceLock;
 
 const LIST_ITEMS: &str = "list_desktop_items";
@@ -68,12 +69,12 @@ fn panel() -> Value {
     })
 }
 
-fn desktop_filters() -> Value {
+fn desktop_filters(lang: Language) -> Value {
     json!({
         "panel_id":{"type":"integer","minimum":1},
-        "panel_title":{"type":"string","minLength":1,"maxLength":512,"description":"唯一的完整分组标题，与 panel_id 二选一，可都省略。"},
-        "assigned":{"type":"boolean","description":"按是否手工指定分组筛选。"},
-        "pinned":{"type":"boolean","description":"按是否在面板内置顶筛选。"},
+        "panel_title":{"type":"string","minLength":1,"maxLength":512,"description":translate(lang, "唯一的完整分组标题，与 panel_id 二选一，可都省略。")},
+        "assigned":{"type":"boolean","description":translate(lang, "按是否手工指定分组筛选。")},
+        "pinned":{"type":"boolean","description":translate(lang, "按是否在面板内置顶筛选。")},
         "kind":{"type":"string","enum":["file","folder","shortcut"]},
         "offset":{"type":"integer","minimum":0,"default":0},
         "limit":{"type":"integer","minimum":1,"maximum":200,"default":50}
@@ -84,13 +85,12 @@ fn icon_name() -> Value {
     json!({"type":"string","minLength":1,"maxLength":4096,"pattern":r#"^[^\\/:*?"<>|\u0000-\u001f]+$"#})
 }
 
-fn desktop_change(tool: &str) -> Value {
+fn desktop_change(lang: Language, tool: &str) -> Value {
     let id = json!({"type":"integer","minimum":1});
-    let title =
-        json!({"type":"string","minLength":1,"maxLength":512,"description":"完整且唯一的分组标题"});
+    let title = json!({"type":"string","minLength":1,"maxLength":512,"description":translate(lang, "完整且唯一的分组标题")});
     let mut fields = json!({
         "name":icon_name(),
-        "item_id":{"type":"string","pattern":"^[0-9a-f]{64}$","description":"查询返回的标识，可区分重名图标并校验身份。"},
+        "item_id":{"type":"string","pattern":"^[0-9a-f]{64}$","description":translate(lang, "查询返回的标识，可区分重名图标并校验身份。")},
         "source_panel_id":id,"source_panel_title":title
     });
     if tool == MOVE_ITEMS {
@@ -100,7 +100,7 @@ fn desktop_change(tool: &str) -> Value {
     if matches!(tool, MOVE_ITEMS | REORDER_ITEMS) {
         fields["position"] = json!({
             "type":"integer","minimum":0,"maximum":MAX_POSITION,
-            "description":"面板内从 0 开始的插入位置。先移出本次选择的全部图标，再按输入顺序逐项插入。"
+            "description":translate(lang, "面板内从 0 开始的插入位置。先移出本次选择的全部图标，再按输入顺序逐项插入。")
         });
     }
     let required: &[&str] = if tool == REORDER_ITEMS {
@@ -116,12 +116,12 @@ fn desktop_change(tool: &str) -> Value {
     }
     json!({
         "workspace_id":id,
-        "preview":{"type":"boolean","description":"true 仅预览，false 需提交 expected_revision 和 operation_id。"},
+        "preview":{"type":"boolean","description":translate(lang, "true 仅预览，false 需提交 expected_revision 和 operation_id。")},
         "items":{"type":"array","minItems":1,"maxItems":100,"items":item}
     })
 }
 
-fn build() -> Vec<Value> {
+fn build(lang: Language) -> Vec<Value> {
     let text = json!({"type":"string","minLength":1});
     let number = json!({"type":"integer","minimum":0});
     let mut tools = Vec::new();
@@ -134,9 +134,8 @@ fn build() -> Vec<Value> {
         let read_only = access == 0 || matches!(name, LIST_ITEMS | SEARCH_ITEMS);
         let previewable = fields.get("preview").is_some();
         if !read_only {
-            fields["expected_revision"] =
-                json!({"type":"integer","minimum":0,"description":"读取最新布局返回的 revision"});
-            fields["operation_id"] = json!({"type":"string","minLength":1,"description":"每次事务唯一，网络重试沿用原值"});
+            fields["expected_revision"] = json!({"type":"integer","minimum":0,"description":translate(lang, "读取最新布局返回的 revision")});
+            fields["operation_id"] = json!({"type":"string","minLength":1,"description":translate(lang, "每次事务唯一，网络重试沿用原值")});
             if !previewable {
                 required.extend(["expected_revision", "operation_id"]);
             }
@@ -156,15 +155,24 @@ fn build() -> Vec<Value> {
     };
     add(
         "get_topology_and_layout",
-        "读取显示器和当前布局。返回 workspace_id 和当前工作空间的命名布局快照名称列表 snapshots，写入前先获取 revision。",
+        translate(
+            lang,
+            "读取显示器和当前布局。返回 workspace_id 和当前工作空间的命名布局快照名称列表 snapshots，写入前先获取 revision。",
+        ),
         0,
         json!({}),
         &[],
     );
-    add("list_workspaces", "列出可用工作空间。", 0, json!({}), &[]);
+    add(
+        "list_workspaces",
+        translate(lang, "列出可用工作空间。"),
+        0,
+        json!({}),
+        &[],
+    );
     add(
         "create_workspace",
-        "创建工作空间，可选择模板或复制当前布局。",
+        translate(lang, "创建工作空间，可选择模板或复制当前布局。"),
         2,
         json!({
             "name":text,"template":{"enum":["default","coding","research","design","clean"]},"copy_current":{"type":"boolean"}
@@ -173,31 +181,40 @@ fn build() -> Vec<Value> {
     );
     add(
         "switch_workspace",
-        "切换工作空间。",
+        translate(lang, "切换工作空间。"),
         2,
         json!({"workspace_id":number}),
         &["workspace_id"],
     );
-    add("create_panel", "创建分组面板。", 2, panel(), &["title"]);
+    add(
+        "create_panel",
+        translate(lang, "创建分组面板。"),
+        2,
+        panel(),
+        &["title"],
+    );
     let mut update = panel();
     update["panel_id"] = number.clone();
     add(
         "update_panel",
-        "更新指定面板的标题、外观、位置或状态。",
+        translate(lang, "更新指定面板的标题、外观、位置或状态。"),
         2,
         update,
         &["panel_id"],
     );
     add(
         "delete_panel",
-        "移除面板，保留磁盘文件。",
+        translate(lang, "移除面板，保留磁盘文件。"),
         2,
         json!({"panel_id":number}),
         &["panel_id"],
     );
     add(
         "upsert_widget_content",
-        "创建声明式卡片，指定 panel_id 时替换卡片内容。任务 id 在卡片内唯一，按钮只引用已授权的动作。",
+        translate(
+            lang,
+            "创建声明式卡片，指定 panel_id 时替换卡片内容。任务 id 在卡片内唯一，按钮只引用已授权的动作。",
+        ),
         1,
         json!({
             "title":text,"panel_id":number,"components":components()
@@ -206,18 +223,24 @@ fn build() -> Vec<Value> {
     );
     add(
         LIST_ITEMS,
-        "L2 只读。分页列出当前工作空间内置和虚拟分组的图标。返回 workspace_id、items、total 和 next_offset。每项含 name、item_id、panel_id、position（面板内从 0 开始的顺序）、assigned（手工归组）和 pinned（置顶），不含路径。",
+        translate(
+            lang,
+            "L2 只读。分页列出当前工作空间内置和虚拟分组的图标。返回 workspace_id、items、total 和 next_offset。每项含 name、item_id、panel_id、position（面板内从 0 开始的顺序）、assigned（手工归组）和 pinned（置顶），不含路径。",
+        ),
         2,
-        desktop_filters(),
+        desktop_filters(lang),
         &[],
     );
-    let mut search = desktop_filters();
+    let mut search = desktop_filters(lang);
     search["query"] = icon_name();
     search["match"] =
         json!({"type":"string","enum":["exact","contains","prefix","suffix"],"default":"contains"});
     add(
         SEARCH_ITEMS,
-        "L2 只读。按图标名检索，分页和返回字段同 list_desktop_items。exact 区分大小写，匹配完整名称或 .lnk、.url 的无后缀别名。包含、前缀、后缀搜索忽略大小写。请勿传路径。",
+        translate(
+            lang,
+            "L2 只读。按图标名检索，分页和返回字段同 list_desktop_items。exact 区分大小写，匹配完整名称或 .lnk、.url 的无后缀别名。包含、前缀、后缀搜索忽略大小写。请勿传路径。",
+        ),
         2,
         search,
         &["query"],
@@ -225,35 +248,53 @@ fn build() -> Vec<Value> {
     for (name, action) in [
         (
             MOVE_ITEMS,
-            "移入指定内置或虚拟分组，支持同组调序。每项用目标面板 ID 或唯一标题指定。position 省略时追加，移动默认不置顶。",
+            translate(
+                lang,
+                "移入指定内置或虚拟分组，支持同组调序。每项用目标面板 ID 或唯一标题指定。position 省略时追加，移动默认不置顶。",
+            ),
         ),
         (
             REORDER_ITEMS,
-            "在各自的来源面板内手动调序。每项必须提供 position，无需指定目标面板。",
+            translate(
+                lang,
+                "在各自的来源面板内手动调序。每项必须提供 position，无需指定目标面板。",
+            ),
         ),
-        (PIN_ITEMS, "在当前面板内置顶图标，保留分组归属。"),
+        (
+            PIN_ITEMS,
+            translate(lang, "在当前面板内置顶图标，保留分组归属。"),
+        ),
         (
             UNPIN_ITEMS,
-            "取消置顶，图标留在当前面板。要恢复自动分类，请用 reset_desktop_items。",
+            translate(
+                lang,
+                "取消置顶，图标留在当前面板。要恢复自动分类，请用 reset_desktop_items。",
+            ),
         ),
         (
             RESET_ITEMS,
-            "解除手工归组。桌面图标恢复自动分类，非桌面项只移除引用。",
+            translate(
+                lang,
+                "解除手工归组。桌面图标恢复自动分类，非桌面项只移除引用。",
+            ),
         ),
     ] {
         add(
             name,
-            &format!(
+            &translate(lang,
                 "L2。{action}精确匹配完整名称或快捷方式无后缀别名，区分大小写。建议先查询 item_id。整批原子执行，不能嵌入 batch，不改磁盘文件。"
-            ),
+            ).replace("{action}", action),
             2,
-            desktop_change(name),
+            desktop_change(lang, name),
             &["workspace_id", "preview", "items"],
         );
     }
     add(
         "organize_desktop_items",
-        "预览或执行虚拟整理。可按目标分组唯一名称追加扩展名规则。已有手工归组和规则优先。preview=true 只读，false 要求 expected_revision 和 operation_id。",
+        translate(
+            lang,
+            "预览或执行虚拟整理。可按目标分组唯一名称追加扩展名规则。已有手工归组和规则优先。preview=true 只读，false 要求 expected_revision 和 operation_id。",
+        ),
         2,
         json!({"preview":{"type":"boolean"},"groups":{"type":"array","maxItems":16,
         "items":object(json!({"panel_title":text,"extensions":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,32}$"}}}),&["panel_title","extensions"])}}),
@@ -261,28 +302,34 @@ fn build() -> Vec<Value> {
     );
     add(
         "snapshot_layout",
-        "在当前工作空间按名称保存布局快照，最多 16 份。同名不覆盖。",
+        translate(
+            lang,
+            "在当前工作空间按名称保存布局快照，最多 16 份。同名不覆盖。",
+        ),
         2,
         json!({"name":text}),
         &["name"],
     );
     add(
         "restore_layout",
-        "按名称恢复布局快照。",
+        translate(lang, "按名称恢复布局快照。"),
         2,
         json!({"name":text}),
         &["name"],
     );
     add(
         "delete_layout_snapshot",
-        "删除当前工作空间的一份命名布局快照，可撤销。先用 get_topology_and_layout 核对 workspace_id 和 snapshots 中的完整名称。不会删除磁盘文件或修改当前布局。",
+        translate(
+            lang,
+            "删除当前工作空间的一份命名布局快照，可撤销。先用 get_topology_and_layout 核对 workspace_id 和 snapshots 中的完整名称。不会删除磁盘文件或修改当前布局。",
+        ),
         2,
         json!({"workspace_id":{"type":"integer","minimum":1},"name":text}),
         &["workspace_id", "name"],
     );
     add(
         "undo_last_transaction",
-        "撤销上次可撤销的布局事务。文件移动另行恢复。",
+        translate(lang, "撤销上次可撤销的布局事务。文件移动另行恢复。"),
         2,
         json!({}),
         &[],
@@ -293,7 +340,10 @@ fn build() -> Vec<Value> {
     );
     add(
         "batch",
-        "原子提交一组布局修改。仅在外层提供修订号和操作标识，不允许嵌套、动作或文件操作。",
+        translate(
+            lang,
+            "原子提交一组布局修改。仅在外层提供修订号和操作标识，不允许嵌套、动作或文件操作。",
+        ),
         2,
         json!({
             "commands":{"type":"array","minItems":1,"items":command}
@@ -302,14 +352,14 @@ fn build() -> Vec<Value> {
     );
     add(
         "list_actions",
-        "列出授权范围内的已注册动作。",
+        translate(lang, "列出授权范围内的已注册动作。"),
         0,
         json!({}),
         &[],
     );
     add(
         "run_action",
-        "请求触发已授权动作。仅支持已注册的 action_id。",
+        translate(lang, "请求触发已授权动作。仅支持已注册的 action_id。"),
         4,
         json!({
             "action_id":{"type":"string","pattern":"^[a-zA-Z0-9._-]{1,64}$"}
@@ -319,18 +369,21 @@ fn build() -> Vec<Value> {
     let file = object(json!({"root_id":number,"name":text}), &["root_id", "name"]);
     add(
         "preview_move",
-        "在已授权目录之间预览文件移动。只传目录编号和文件名。重名时默认中止，可选择跳过或自动编号。确认后仍会复核，不覆盖文件。",
+        translate(
+            lang,
+            "在已授权目录之间预览文件移动。只传目录编号和文件名。重名时默认中止，可选择跳过或自动编号。确认后仍会复核，不覆盖文件。",
+        ),
         0,
         json!({
             "files":{"type":"array","minItems":1,"maxItems":100,"items":file},"destination_id":number,
             "conflict":{"type":"string","enum":["abort","skip","rename"],"default":"abort",
-                "description":"abort 中止整批，skip 跳过冲突，rename 自动追加序号。以预览返回的实际目标名称为准。"}
+                "description":translate(lang, "abort 中止整批，skip 跳过冲突，rename 自动追加序号。以预览返回的实际目标名称为准。")}
         }),
         &["files", "destination_id"],
     );
     add(
         "confirm_move",
-        "提交预览，需用户在本机再次确认，随后复核文件。",
+        translate(lang, "提交预览，需用户在本机再次确认，随后复核文件。"),
         3,
         json!({"preview_id":text}),
         &["preview_id"],
@@ -339,25 +392,28 @@ fn build() -> Vec<Value> {
 }
 
 pub fn tools() -> &'static [Value] {
-    static TOOLS: OnceLock<Vec<Value>> = OnceLock::new();
-    TOOLS.get_or_init(build)
+    // Each discovery response is built in one language, even during a preference change.
+    static TOOLS: [OnceLock<Vec<Value>>; Language::ALL.len()] =
+        [const { OnceLock::new() }; Language::ALL.len()];
+    let lang = sirius_i18n::current();
+    TOOLS[lang as usize].get_or_init(|| build(lang))
 }
 pub fn tool(name: &str) -> Option<&'static Value> {
     tools().iter().find(|v| v["name"] == name)
 }
 
 fn check_fields(args: &Value, schema: &Value) -> Result<(), String> {
-    let actual = args.as_object().ok_or("arguments 必须为 JSON 对象")?;
+    let actual = args.as_object().ok_or(t("arguments 必须为 JSON 对象"))?;
     if actual
         .keys()
         .any(|key| schema["properties"].get(key).is_none())
     {
-        return Err("存在不支持的参数，请检查 schema".into());
+        return Err(t("存在不支持的参数，请检查 schema").into());
     }
     for key in schema["required"].as_array().unwrap() {
         let key = key.as_str().unwrap();
         if !actual.contains_key(key) {
-            return Err(format!("缺少参数 {key}"));
+            return Err(tf!("缺少参数 {key}"));
         }
     }
     Ok(())
@@ -376,7 +432,7 @@ fn check_icon_name(value: &Value) -> Result<(), String> {
                 || s.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])
         })
     {
-        return Err("请传入非空图标名称或搜索词，不能包含路径或通配符".into());
+        return Err(t("请传入非空图标名称或搜索词，不能包含路径或通配符").into());
     }
     Ok(())
 }
@@ -386,7 +442,7 @@ fn check_panel(args: &Value, id: &str, title: &str, required: bool) -> Result<()
         (None, None) if !required => Ok(()),
         (Some(n), None) if n.as_u64().is_some_and(|i| i > 0) => Ok(()),
         (None, Some(s)) if valid_text(s, 512) => Ok(()),
-        _ => Err(format!("请用正整数 {id} 或非空 {title} 指定一个分组")),
+        _ => Err(tf!("请用正整数 {id} 或非空 {title} 指定一个分组")),
     }
 }
 
@@ -399,7 +455,9 @@ fn check_filters(args: &Value) -> Result<(), String> {
             .get("kind")
             .is_some_and(|v| !matches!(v.as_str(), Some("file" | "folder" | "shortcut")))
     {
-        return Err("pinned 和 assigned 必须为布尔值，kind 仅支持 file、folder 或 shortcut".into());
+        return Err(
+            t("pinned 和 assigned 必须为布尔值，kind 仅支持 file、folder 或 shortcut").into(),
+        );
     }
     if args
         .get("offset")
@@ -408,7 +466,7 @@ fn check_filters(args: &Value) -> Result<(), String> {
             .get("limit")
             .is_some_and(|v| !matches!(v.as_u64(), Some(1..=200)))
     {
-        return Err("offset 必须为非负整数，limit 必须为 1 到 200 的整数".into());
+        return Err(t("offset 必须为非负整数，limit 必须为 1 到 200 的整数").into());
     }
     if let Some(query) = args.get("query") {
         check_icon_name(query)?;
@@ -417,26 +475,26 @@ fn check_filters(args: &Value) -> Result<(), String> {
         .get("match")
         .is_some_and(|v| !matches!(v.as_str(), Some("exact" | "contains" | "prefix" | "suffix")))
     {
-        return Err("match 仅支持 exact、contains、prefix 或 suffix".into());
+        return Err(t("match 仅支持 exact、contains、prefix 或 suffix").into());
     }
     Ok(())
 }
 
 fn check_desktop_change(args: &Value, schema: &Value, moving: bool) -> Result<(), String> {
     if args["workspace_id"].as_u64().is_none_or(|id| id == 0) || !args["preview"].is_boolean() {
-        return Err("workspace_id 必须为正整数，preview 必须为布尔值".into());
+        return Err(t("workspace_id 必须为正整数，preview 必须为布尔值").into());
     }
     if args.get("expected_revision").is_some_and(|v| !v.is_u64())
         || args
             .get("operation_id")
             .is_some_and(|v| !valid_text(v, 128))
     {
-        return Err("expected_revision 或 operation_id 无效".into());
+        return Err(t("expected_revision 或 operation_id 无效").into());
     }
     let items = args["items"]
         .as_array()
         .filter(|items| (1..=100).contains(&items.len()))
-        .ok_or("items 必须是含 1 到 100 个图标的数组")?;
+        .ok_or(t("items 必须是含 1 到 100 个图标的数组"))?;
     for item in items {
         check_fields(item, &schema["properties"]["items"]["items"])?;
         check_icon_name(&item["name"])?;
@@ -448,14 +506,14 @@ fn check_desktop_change(args: &Value, schema: &Value, moving: bool) -> Result<()
                         .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
             })
         }) {
-            return Err("item_id 必须是查询返回的 64 位小写十六进制标识".into());
+            return Err(t("item_id 必须是查询返回的 64 位小写十六进制标识").into());
         }
         check_panel(item, "source_panel_id", "source_panel_title", false)?;
         if item
             .get("position")
             .is_some_and(|v| !matches!(v.as_u64(), Some(0..=MAX_POSITION)))
         {
-            return Err(format!("position 必须为 0 到 {MAX_POSITION} 的整数"));
+            return Err(tf!("position 必须为 0 到 {MAX_POSITION} 的整数"));
         }
         if moving {
             check_panel(item, "target_panel_id", "target_panel_title", true)?;
@@ -471,10 +529,10 @@ pub fn command(name: &str, args: Value) -> Result<Value, String> {
         if args.as_object().is_none_or(|a| a.len() != 1)
             || !args["uri"].as_str().is_some_and(valid_resource)
         {
-            return Err("资源 URI 无效".into());
+            return Err(t("资源 URI 无效").into());
         }
     } else {
-        let schema = &tool(name).ok_or("不支持的工具")?["inputSchema"];
+        let schema = &tool(name).ok_or(t("不支持的工具"))?["inputSchema"];
         check_fields(&args, schema)?;
         match name {
             LIST_ITEMS | SEARCH_ITEMS => check_filters(&args)?,
@@ -490,7 +548,7 @@ pub fn command(name: &str, args: Value) -> Result<Value, String> {
                     })
                 }) =>
             {
-                return Err("图标查询和整理需单独调用，不能嵌入 batch".into());
+                return Err(t("图标查询和整理需单独调用，不能嵌入 batch").into());
             }
             _ => {}
         }
@@ -498,13 +556,13 @@ pub fn command(name: &str, args: Value) -> Result<Value, String> {
             && let Some(conflict) = args.get("conflict")
             && !matches!(conflict.as_str(), Some("abort" | "skip" | "rename"))
         {
-            return Err("conflict 仅支持 abort、skip 或 rename".into());
+            return Err(t("conflict 仅支持 abort、skip 或 rename").into());
         }
         if name == "delete_layout_snapshot"
             && (args["workspace_id"].as_u64().is_none_or(|id| id == 0)
                 || args["name"].as_str().is_none_or(|s| s.trim().is_empty()))
         {
-            return Err("删除命名布局快照需要有效的工作空间编号和完整名称".into());
+            return Err(t("删除命名布局快照需要有效的工作空间编号和完整名称").into());
         }
         let write = schema["properties"].get("operation_id").is_some() && args["preview"] != true;
         if write
@@ -513,7 +571,7 @@ pub fn command(name: &str, args: Value) -> Result<Value, String> {
                     .as_str()
                     .is_none_or(|id| id.trim().is_empty()))
         {
-            return Err("写操作要求 expected_revision 和 operation_id".into());
+            return Err(t("写操作要求 expected_revision 和 operation_id").into());
         }
     }
     Ok(json!({"tool":name,"arguments":args}))
@@ -522,6 +580,32 @@ pub fn command(name: &str, args: Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn localized_descriptions_preserve_the_tool_contract() {
+        fn strip_descriptions(value: &mut Value) {
+            match value {
+                Value::Array(values) => values.iter_mut().for_each(strip_descriptions),
+                Value::Object(fields) => {
+                    if let Some(text) = fields.remove("description") {
+                        let text = text.as_str().unwrap();
+                        assert!(!text.is_empty() && !text.contains("{action}"));
+                    }
+                    fields.values_mut().for_each(strip_descriptions);
+                }
+                _ => {}
+            }
+        }
+        let contract = |lang| {
+            let mut tools = build(lang);
+            tools.iter_mut().for_each(strip_descriptions);
+            tools
+        };
+        let original = contract(Language::ZhCn);
+        for lang in Language::ALL {
+            assert_eq!(contract(lang), original);
+        }
+    }
 
     #[test]
     fn icon_queries_are_read_only_with_bounded_filters() {

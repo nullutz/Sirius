@@ -34,7 +34,7 @@ pub(crate) fn create(
 ) -> Result<HWND, String> {
     static REGISTER: OnceLock<Result<(), String>> = OnceLock::new();
     if parent.is_null() || id > u16::MAX as usize || width <= 0 || height <= 0 {
-        return Err("色板的窗口、控件编号或尺寸无效。".into());
+        return Err(sirius_i18n::t("色板的窗口、控件编号或尺寸无效。").into());
     }
     unsafe {
         REGISTER
@@ -57,7 +57,10 @@ pub(crate) fn create(
         let h = CreateWindowExW(
             0,
             CLASS,
-            w!("颜色 · 方向键调节饱和度和明度，翻页键调节色相"),
+            crate::win::wide(sirius_i18n::t(
+                "颜色 · 方向键调节饱和度和明度，翻页键调节色相",
+            ))
+            .as_ptr(),
             WS_CHILD | WS_TABSTOP,
             x,
             y,

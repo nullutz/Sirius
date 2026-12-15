@@ -52,7 +52,7 @@ pub(super) fn publish(directory: &Path, token: &str) -> io::Result<OwnedHandle> 
         if exists {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                "本机接入已被占用",
+                sirius_i18n::t("本机接入已被占用"),
             ));
         }
         let view = MapViewOfFile(raw, FILE_MAP_WRITE, 0, 0, LEN);
@@ -93,7 +93,7 @@ pub(super) fn read(directory: &Path) -> io::Result<String> {
         .ok()
         .filter(|s| valid(s))
         .map(str::to_owned)
-        .ok_or_else(|| io::Error::other("本机接入尚未就绪"))
+        .ok_or_else(|| io::Error::other(sirius_i18n::t("本机接入尚未就绪")))
 }
 
 #[cfg(test)]

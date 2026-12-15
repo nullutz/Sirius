@@ -29,7 +29,7 @@ fn insertion_index(
             panel::same_item(a, b) && a.pinned == b.pinned && a.assigned == b.assigned
         })
     {
-        return Err(STALE);
+        return Err(sirius_i18n::t(STALE));
     }
     // Count only rows that will remain in front after removing the selection.
     // This also handles non-contiguous and filtered same-panel selections.
@@ -104,7 +104,7 @@ impl Target {
                         .any(|p| p.panel == self.panel && p.item.path == *path)
             })
         {
-            return Err(STALE);
+            return Err(sirius_i18n::t(STALE));
         }
         // Two unrelated drops may complete in either order. Only the paths
         // that this operation can remove or replace must remain unchanged.
@@ -112,10 +112,10 @@ impl Target {
             // The model may already reflect a sort or pin edit while the
             // previously painted rows are still waiting for their new scan.
             if self.insertion.is_some() {
-                let old = self.base.panel(self.panel).ok_or(STALE)?;
-                let new = live.panel(self.panel).ok_or(STALE)?;
+                let old = self.base.panel(self.panel).ok_or(sirius_i18n::t(STALE))?;
+                let new = live.panel(self.panel).ok_or(sirius_i18n::t(STALE))?;
                 if old.sort != new.sort || old.order != new.order || old.top != new.top {
-                    return Err(STALE);
+                    return Err(sirius_i18n::t(STALE));
                 }
             }
             let paths: HashSet<&Path> = entries
@@ -131,7 +131,7 @@ impl Target {
                 .filter(affected)
                 .eq(live.pins.iter().filter(affected))
             {
-                return Err(STALE);
+                return Err(sirius_i18n::t(STALE));
             }
         }
         Ok(())
@@ -156,7 +156,7 @@ impl App {
             next.replace_item(
                 target.panel,
                 &path,
-                entries.into_iter().next().ok_or(STALE)?,
+                entries.into_iter().next().ok_or(sirius_i18n::t(STALE))?,
             )?;
         } else {
             let rows = self.group_view(target.panel);

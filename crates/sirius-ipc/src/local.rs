@@ -35,7 +35,7 @@ pub(super) fn logon_sid() -> io::Result<String> {
         // TokenLogonSid contains exactly one group; validate before dereferencing.
         if !(size_of::<TOKEN_GROUPS>()..=65536).contains(&(len as usize)) {
             CloseHandle(token);
-            return Err(io::Error::other("无法查询登录 SID"));
+            return Err(io::Error::other(sirius_i18n::t("无法查询登录 SID")));
         }
         let mut buffer = vec![0usize; (len as usize).div_ceil(size_of::<usize>())];
         let result = check(GetTokenInformation(
@@ -49,7 +49,7 @@ pub(super) fn logon_sid() -> io::Result<String> {
         result?;
         let groups = &*buffer.as_ptr().cast::<TOKEN_GROUPS>();
         if groups.GroupCount != 1 {
-            return Err(io::Error::other("无唯一登录 SID"));
+            return Err(io::Error::other(sirius_i18n::t("无唯一登录 SID")));
         }
         let mut text = ptr::null_mut();
         check(ConvertSidToStringSidA(groups.Groups[0].Sid, &mut text))?;

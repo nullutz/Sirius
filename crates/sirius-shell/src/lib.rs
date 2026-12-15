@@ -28,7 +28,7 @@ use windows::{
         },
         UI::{Shell::*, WindowsAndMessaging::*},
     },
-    core::{PCWSTR, Result as WinResult, w},
+    core::{HSTRING, PCWSTR, Result as WinResult},
 };
 
 fn helper() -> io::Result<Command> {
@@ -100,7 +100,12 @@ fn run(args: &[OsString]) -> Result<(), String> {
     match args.first().and_then(|s| s.to_str()) {
         Some("--icons") => icons::serve().map_err(|e| e.to_string()),
         Some("--menu" | "--basic") if args.len() == 4 => {
-            let number = |i: usize| args[i].to_string_lossy().parse().map_err(|_| "坐标无效");
+            let number = |i: usize| {
+                args[i]
+                    .to_string_lossy()
+                    .parse()
+                    .map_err(|_| sirius_i18n::t("坐标无效"))
+            };
             menu::show(
                 Path::new(&args[1]),
                 number(2)?,
@@ -110,12 +115,17 @@ fn run(args: &[OsString]) -> Result<(), String> {
             .map_err(|e| e.to_string())
         }
         Some("--menu-batch" | "--basic-batch") if args.len() == 4 => {
-            let number = |i: usize| args[i].to_string_lossy().parse().map_err(|_| "坐标无效");
+            let number = |i: usize| {
+                args[i]
+                    .to_string_lossy()
+                    .parse()
+                    .map_err(|_| sirius_i18n::t("坐标无效"))
+            };
             menu::show_batch(
                 args[1]
                     .to_string_lossy()
                     .parse()
-                    .map_err(|_| "选区数量无效")?,
+                    .map_err(|_| sirius_i18n::t("选区数量无效"))?,
                 number(2)?,
                 number(3)?,
                 args[0] == "--basic-batch",
@@ -127,30 +137,31 @@ fn run(args: &[OsString]) -> Result<(), String> {
             args[2]
                 .to_string_lossy()
                 .parse()
-                .map_err(|_| "进程号无效")?,
+                .map_err(|_| sirius_i18n::t("进程号无效"))?,
             &args[3].to_string_lossy(),
         ),
         Some("--resume-recovery") if args.len() == 1 => desktop::resume_recovery(),
         Some("--recover") | None => {
-            let root = std::env::var_os("LOCALAPPDATA").ok_or("缺少 LOCALAPPDATA")?;
+            let root =
+                std::env::var_os("LOCALAPPDATA").ok_or(sirius_i18n::t("缺少 LOCALAPPDATA"))?;
             let recovered =
                 recover_manually(&PathBuf::from(root).join("SiriusWorkspace").join("recovery"));
             let msg = match &recovered {
-                Ok(()) => "已恢复接管前的 Windows 桌面状态，或当前无需恢复。\n下次启动将使用共存模式，可在设置中重新开启自动接管。".to_owned(),
-                Err(e) => format!("操作未完全完成，请检查后重试。\n{e}"),
+                Ok(()) => sirius_i18n::t("已恢复接管前的 Windows 桌面状态，或当前无需恢复。\n下次启动将使用共存模式，可在设置中重新开启自动接管。").to_owned(),
+                Err(e) => sirius_i18n::tf!("操作未完全完成，请检查后重试。\n{e}"),
             };
             let text: Vec<_> = msg.encode_utf16().chain([0]).collect();
             unsafe {
                 MessageBoxW(
                     None,
                     PCWSTR(text.as_ptr()),
-                    w!("Sirius Workspace · 桌面恢复"),
+                    &HSTRING::from(sirius_i18n::t("Sirius Workspace · 桌面恢复")),
                     MB_OK,
                 );
             }
             recovered
         }
-        _ => Err("未知参数".into()),
+        _ => Err(sirius_i18n::t("未知参数").into()),
     }
 }
 

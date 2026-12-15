@@ -6,6 +6,7 @@ license.workspace = true
 default-run = "sirius-app"
 
 [dependencies]
+sirius-i18n.workspace = true
 sirius-core.workspace = true
 sirius-ipc = { path = "../sirius-ipc" }
 sirius-automation = { path = "../sirius-automation" }
@@ -32,6 +33,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+sirius-i18n = { workspace = true, features = ["test-locales"] }
 windows = { workspace = true, features = ["Win32_System_ProcessStatus"] }
 
 [build-dependencies]

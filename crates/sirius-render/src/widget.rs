@@ -1,6 +1,7 @@
 //! A closed vocabulary of data-only components. Actions are opaque identifiers
 //! resolved and authorized by the host, never command lines or links.
 use serde::{Deserialize, Serialize};
+use sirius_i18n::{t, tf};
 use std::collections::HashSet;
 
 mod flow;
@@ -58,7 +59,7 @@ fn info() -> String {
 /// must additionally check each action_id against its authorized registry.
 pub fn validate_components(components: &[Component]) -> Result<(), String> {
     if !(1..=64).contains(&components.len()) {
-        return Err("每张卡片需要 1–64 个组件".into());
+        return Err(t("每张卡片需要 1–64 个组件").into());
     }
     let identifier = |id: &str| {
         (1..=64).contains(&id.len())
@@ -73,13 +74,11 @@ pub fn validate_components(components: &[Component]) -> Result<(), String> {
             || s.chars()
                 .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
         {
-            return Err(format!(
-                "卡片文本不能为空或包含控制字符，最多 {limit} 个字符"
-            ));
+            return Err(tf!("卡片文本不能为空或包含控制字符，最多 {limit} 个字符"));
         }
         total += s.len();
         if total > 65_536 {
-            return Err("单张卡片文本总量超过 64 KiB".into());
+            return Err(t("单张卡片文本总量超过 64 KiB").into());
         }
         Ok(())
     };
@@ -94,16 +93,16 @@ pub fn validate_components(components: &[Component]) -> Result<(), String> {
             }
             Component::ProgressBar { value } => {
                 if !(0.0..=1.0).contains(value) {
-                    return Err("进度值必须为 0 到 1 之间的有限数".into());
+                    return Err(t("进度值必须为 0 到 1 之间的有限数").into());
                 }
             }
             Component::Checklist { items } => {
                 if items.is_empty() || items.len() > 128 - ids.len() {
-                    return Err("清单不能为空，每张卡片最多 128 项待办".into());
+                    return Err(t("清单不能为空，每张卡片最多 128 项待办").into());
                 }
                 for item in items {
                     if !identifier(&item.id) || !ids.insert(item.id.as_str()) {
-                        return Err("待办 ID 不合法或在卡片内重复".into());
+                        return Err(t("待办 ID 不合法或在卡片内重复").into());
                     }
                     text(&item.text, 512)?;
                 }
@@ -111,14 +110,14 @@ pub fn validate_components(components: &[Component]) -> Result<(), String> {
             Component::ActionButton { label, action_id } => {
                 if !identifier(action_id) {
                     return Err(
-                        "动作 ID 仅允许 1–64 个 ASCII 字母、数字、下划线、点和连字符".into(),
+                        t("动作 ID 仅允许 1–64 个 ASCII 字母、数字、下划线、点和连字符").into(),
                     );
                 }
                 text(label, 128)?;
             }
             Component::Status { text: s, level } => {
                 if !matches!(level.as_str(), "info" | "success" | "warning" | "error") {
-                    return Err("状态级别必须为 info、success、warning 或 error".into());
+                    return Err(t("状态级别必须为 info、success、warning 或 error").into());
                 }
                 text(s, 256)?;
             }

@@ -1,4 +1,4 @@
-# Sirius Workspace 2.5.0.20
+# Sirius Workspace 2.6.0.21
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **Français** · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
@@ -10,7 +10,7 @@ Sirius Workspace organise votre bureau Windows 11 x64 en panneaux. Chaque espace
 
 ## Premiers pas
 
-Téléchargez le programme d’installation ou l’archive ZIP portable depuis [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest). L’interface est actuellement en chinois simplifié. Ce guide traduit les libellés des menus en français.
+Téléchargez le programme d’installation ou l’archive ZIP portable depuis [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest). Sirius utilise la langue d’affichage de Windows ou, si elle n’est pas prise en charge, l’anglais. Choisissez l’une des huit langues dans **Paramètres → Préférences et système → Langue**.
 
 1. Lancez le programme d’installation ou décompressez toute l’archive portable et ouvrez `sirius-app.exe`. Conservez `sirius-shell.exe`, `sirius-cli.exe` et `sirius-mcp.exe` dans le même dossier. Les deux éditions utilisent le même profil pour votre compte Windows.
 2. Dans un panneau, choisissez **… → Nouveau groupe**. Cliquez sur son titre pour le renommer. Faites glisser les icônes jusqu’à la ligne d’insertion ou déplacez le panneau en faisant glisser sa barre de titre.

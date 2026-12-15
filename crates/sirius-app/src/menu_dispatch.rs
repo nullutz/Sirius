@@ -105,12 +105,12 @@ impl Ticket {
             SetLastError(ERROR_SUCCESS);
             let permit = Handle::new(CreateSemaphoreW(null(), 1, 1, permit_name.as_ptr()))?;
             if GetLastError() == ERROR_ALREADY_EXISTS {
-                return Err("菜单请求冲突".into());
+                return Err(sirius_i18n::t("菜单请求冲突").into());
             }
             SetLastError(ERROR_SUCCESS);
             let accepted = Handle::new(CreateEventW(null(), 1, 0, ack_name.as_ptr()))?;
             if GetLastError() == ERROR_ALREADY_EXISTS {
-                return Err("菜单请求冲突".into());
+                return Err(sirius_i18n::t("菜单请求冲突").into());
             }
             Ok((request, Self { permit, accepted }))
         }
@@ -132,7 +132,7 @@ fn wait(main: &Handle, other: Option<&Handle>, ms: u32) -> Result<bool, String> 
             unsafe {
                 ReleaseMutex(main.0);
             }
-            Err(EXITING.into())
+            Err(sirius_i18n::t(EXITING).into())
         }
         WAIT_TIMEOUT => Ok(false),
         n if n == WAIT_OBJECT_0 + 1 || n == WAIT_ABANDONED_0 + 1 => Ok(true),
@@ -168,13 +168,13 @@ fn launch(
         CreateMutexW(null(), 0, wide(&format!("{name}.dispatch")).as_ptr())
     })?;
     if !wait(&main, Some(&gate), remaining())? {
-        return Err(EXPIRED.into());
+        return Err(sirius_i18n::t(EXPIRED).into());
     }
     let _gate = Instance(gate);
     let action = action.unwrap_or_else(|| Action::new(7).unwrap());
     loop {
         if remaining() == 0 {
-            return Err(EXPIRED.into());
+            return Err(sirius_i18n::t(EXPIRED).into());
         }
         let h = unsafe { FindWindowW(class, null()) };
         let mut pid = 0;
@@ -190,7 +190,9 @@ fn launch(
             if matches!(outcome, Ok(true)) || !ticket.take() {
                 return Ok(None);
             }
-            return Err(outcome.err().unwrap_or_else(|| EXPIRED.into()));
+            return Err(outcome
+                .err()
+                .unwrap_or_else(|| sirius_i18n::t(EXPIRED).into()));
         }
         wait(&main, None, remaining().min(25))?;
     }
@@ -263,7 +265,7 @@ impl App {
         {
             if pending.until <= Instant::now() {
                 if self.menu_queue.0.pop_front().unwrap().remote.is_none() {
-                    error(EXPIRED);
+                    error(sirius_i18n::t(EXPIRED));
                 }
                 continue;
             }

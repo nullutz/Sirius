@@ -42,7 +42,14 @@ pub fn error(s: &str) {
             NONE,
             wide(s).as_ptr(),
             TITLE,
-            MB_OK | MB_ICONWARNING | MB_SETFOREGROUND,
+            MB_OK
+                | MB_ICONWARNING
+                | MB_SETFOREGROUND
+                | if sirius_i18n::current() == sirius_i18n::Language::Ar {
+                    MB_RTLREADING | MB_RIGHT
+                } else {
+                    0
+                },
         );
     }
 }
@@ -52,7 +59,15 @@ pub fn confirm(s: &str) -> bool {
             NONE,
             wide(s).as_ptr(),
             TITLE,
-            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+            MB_YESNO
+                | MB_ICONQUESTION
+                | MB_DEFBUTTON2
+                | MB_SETFOREGROUND
+                | if sirius_i18n::current() == sirius_i18n::Language::Ar {
+                    MB_RTLREADING | MB_RIGHT
+                } else {
+                    0
+                },
         ) == IDYES
     }
 }
@@ -301,6 +316,12 @@ impl Menu {
     }
     fn track(&self, h: HWND, extra: u32) -> usize {
         let p = cursor();
+        let extra = extra
+            | if sirius_i18n::current() == sirius_i18n::Language::Ar {
+                TPM_LAYOUTRTL
+            } else {
+                0
+            };
         unsafe {
             SetForegroundWindow(h);
             let id = TrackPopupMenu(
@@ -359,7 +380,12 @@ impl Form {
             let h = window(
                 SETTINGS,
                 WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                WS_EX_CONTROLPARENT,
+                WS_EX_CONTROLPARENT
+                    | if sirius_i18n::current() == sirius_i18n::Language::Ar {
+                        WS_EX_LAYOUTRTL | WS_EX_RTLREADING
+                    } else {
+                        0
+                    },
             )?;
             SetWindowTextW(h, wide(title).as_ptr());
             let mut area = RECT::default();
@@ -389,7 +415,12 @@ impl Form {
                 0,
                 CLEARTYPE_QUALITY as u32,
                 0,
-                w!("Microsoft YaHei UI"),
+                match sirius_i18n::current() {
+                    sirius_i18n::Language::ZhCn => w!("Microsoft YaHei UI"),
+                    sirius_i18n::Language::ZhTw => w!("Microsoft JhengHei UI"),
+                    sirius_i18n::Language::Ja => w!("Yu Gothic UI"),
+                    _ => w!("Segoe UI"),
+                },
             );
             Ok(Self {
                 h,
@@ -456,7 +487,7 @@ impl Drop for Form {
 }
 /// A scrollable, read-only local review. Enter never authorizes an operation.
 pub fn details(title: &str, body: &str, approval: bool) -> bool {
-    review(title, body, approval.then_some("确认移动"))
+    review(title, body, approval.then_some(sirius_i18n::t("确认移动")))
 }
 pub fn review(title: &str, body: &str, accept: Option<&str>) -> bool {
     let (form, edit) = match review_form(title, body, accept) {
@@ -484,18 +515,22 @@ fn review_form(title: &str, body: &str, accept: Option<&str>) -> Result<(Form, H
         || (approval
             && unsafe { GetWindowTextLengthW(edit) } as usize != display.encode_utf16().count())
     {
-        return Err("无法完整显示待确认内容，请缩小范围后重试。".into());
+        return Err(sirius_i18n::t("无法完整显示待确认内容，请缩小范围后重试。").into());
     }
     form.button(
         2,
-        if approval { "取消" } else { "关闭" },
+        if approval {
+            sirius_i18n::t("取消")
+        } else {
+            sirius_i18n::t("关闭")
+        },
         [566, height - 100, 120, 34],
     );
     if let Some(label) = accept {
-        form.button(1, label, [416, height - 100, 136, 34]);
+        form.button(1, label, [310, height - 100, 242, 34]);
     }
     if form.controls.iter().any(|h| h.is_null()) {
-        return Err("无法创建确认控件。".into());
+        return Err(sirius_i18n::t("无法创建确认控件。").into());
     }
     Ok((form, edit))
 }
@@ -594,8 +629,8 @@ pub fn prompt(title: &str, initial: &str) -> Option<String> {
         WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL as u32,
         [18, 46, 368, 30],
     );
-    form.button(1, "确定", [180, 96, 100, 34]);
-    form.button(2, "取消", [288, 96, 98, 34]);
+    form.button(1, sirius_i18n::t("确定"), [180, 96, 100, 34]);
+    form.button(2, sirius_i18n::t("取消"), [288, 96, 98, 34]);
     form.show();
     unsafe {
         SetFocus(edit);

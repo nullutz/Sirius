@@ -20,6 +20,9 @@ jobs:
     env:
       CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
       CARGO_TERM_COLOR: always
+      RELEASE_READMES: >-
+        README.md README.zh-CN.md README.zh-TW.md README.ja.md
+        README.fr.md README.de.md README.es.md README.ar.md
     defaults:
       run:
         shell: pwsh
@@ -34,7 +37,7 @@ jobs:
           if ($version -notmatch '^[0-9]+(\.[0-9]+){3}$' -or $env:GITHUB_REF_NAME -cne "v$version") {
             throw "Expected tag v$version"
           }
-          foreach ($file in 'README.md', 'README.zh-CN.md') {
+          foreach ($file in $env:RELEASE_READMES.Split(' ')) {
             if ((Get-Content $file -TotalCount 1) -cne "# Sirius Workspace $version") {
               throw "Version mismatch in $file"
             }
@@ -56,6 +59,7 @@ jobs:
               throw "Version mismatch in $($package.name)"
             }
           }
+          cargo test --release --locked -p sirius-i18n --lib
           cargo build --release --locked -p sirius-app -p sirius-shell -p sirius-cli -p sirius-mcp
 
       - name: Stage the portable files and embed them in the installer
@@ -69,7 +73,7 @@ jobs:
 
           # The installer embeds README.md only. Resolve repository links and include the license.
           $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_REF_NAME"
-          foreach ($file in 'README.md', 'README.zh-CN.md') {
+          foreach ($file in $env:RELEASE_READMES.Split(' ')) {
             $text = (Get-Content -Raw $file) -replace '\]\((?!https?://)([^)]+)\)', ("]($source/" + '$1)')
             if ($file -eq 'README.md') { $text += "`n`n" + (Get-Content -Raw LICENSE) }
             Set-Content -LiteralPath "$bundle/$file" -Value $text -Encoding utf8NoBOM
@@ -84,6 +88,9 @@ jobs:
               throw "Version mismatch in $file"
             }
           }
+
+          $check = Start-Process -FilePath "$bin/sirius-setup.exe" -ArgumentList '/verify' -WindowStyle Hidden -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw 'Installer payload verification failed' }
 
           $dist = (New-Item -ItemType Directory -Path dist).FullName
           $base = "Sirius-Workspace-$env:PRODUCT_VERSION-windows-x64"
@@ -131,11 +138,15 @@ jobs:
           - **Portable** — Extract the complete ZIP and open **sirius-app.exe**.
           - **Checksums** — SHA256SUMS.txt contains SHA-256 hashes for both downloads.
 
-          The interface is in Simplified Chinese. These builds are unsigned and use the classic desktop menu.
+          ## Language support
+
+          Sirius now follows the Windows display language. Switch languages under **Settings → Preferences and system → Language**. The installer, desktop app, CLI and MCP include all eight README languages. Existing custom panel names are preserved.
+
+          These builds are unsigned and use the classic desktop menu.
 
           Export a full snapshot before upgrading. Press **Ctrl + Alt + R** to restore Windows desktop icons and disable automatic takeover.
 
-          [English guide]($docs/guide.md) · [Simplified Chinese guide]($docs/zh-CN/guide.md)
+          [English]($docs/guide.md) · [简体中文]($docs/zh-CN/guide.md) · [繁體中文]($docs/zh-TW/guide.md) · [日本語]($docs/ja/guide.md) · [Français]($docs/fr/guide.md) · [Deutsch]($docs/de/guide.md) · [Español]($docs/es/guide.md) · [العربية]($docs/ar/guide.md)
           EOF
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Sirius Workspace $version" --notes-file "$RUNNER_TEMP/release.md" \

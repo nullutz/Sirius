@@ -5,7 +5,6 @@ use journal::Journal;
 use std::collections::BTreeMap;
 
 const PATH_LIMIT: usize = 16 * 1024 * 1024;
-const TOO_MANY: &str = "可修复项目过多，请缩小本次授权目录范围";
 
 // A path alone can be reused. A file ID alone persists across same-volume
 // renames. Match both at *every* hop, including the two sides of a copy.
@@ -87,7 +86,7 @@ fn resolve(moves: &Moves) -> Result<Vec<Relocation>> {
         if let Some(final_file) = end {
             path_bytes += start.path.as_os_str().len() + final_file.path.as_os_str().len();
             if path_bytes > PATH_LIMIT {
-                return Err(TOO_MANY.into());
+                return Err(tr("可修复项目过多，请缩小本次授权目录范围").into());
             }
             results.push(Relocation {
                 source: start.path.clone(),
@@ -114,7 +113,7 @@ pub fn completed_relocations(log_dir: &Path, grants: &[Grant]) -> Result<Vec<Rel
         if let Some(link) = verified(&log, grants, item, expected) {
             path_bytes += item.source.as_os_str().len() + item.target.as_os_str().len();
             if path_bytes > PATH_LIMIT || moves.len() >= 40_000 {
-                return Err(TOO_MANY.into());
+                return Err(tr("可修复项目过多，请缩小本次授权目录范围").into());
             }
             let start = Location {
                 path: item.source.clone(),

@@ -56,7 +56,7 @@ impl Startup {
         };
         worker
             .join()
-            .map_err(|_| "桌面守护初始化失败".to_string())?
+            .map_err(|_| sirius_i18n::t("桌面守护初始化失败").to_string())?
     }
     pub fn stop(&mut self) {
         self.cancel();
@@ -112,7 +112,7 @@ impl App {
             Err(e) => {
                 self.auto.cancel();
                 if manual {
-                    error(&format!("无法准备桌面接管。\n{e}"));
+                    error(&sirius_i18n::tf!("无法准备桌面接管。\n{e}"));
                 }
                 self.writer.send(Disk::Log(
                     "takeover_skipped",
@@ -159,25 +159,25 @@ impl App {
     }
     pub(super) fn desktop_status(&self) -> &'static str {
         if self.takeover.is_some() {
-            "已接管。正常退出时恢复原状态，手动恢复会关闭启动时接管。"
+            sirius_i18n::t("已接管。正常退出时恢复原状态，手动恢复会关闭启动时接管。")
         } else if self.auto.preparing() {
-            "正在核对桌面状态并启动恢复守护进程。"
+            sirius_i18n::t("正在核对桌面状态并启动恢复守护进程。")
         } else if !self.auto.enabled {
-            "未接管。可随时单独开启本次接管。"
+            sirius_i18n::t("未接管。可随时单独开启本次接管。")
         } else if !self.hotkey || !self.tray_ok || self.taskbar == 0 {
-            "托盘或恢复快捷键不可用，已保留 Windows 原有图标状态。"
+            sirius_i18n::t("托盘或恢复快捷键不可用，已保留 Windows 原有图标状态。")
         } else if self.desktop.unavailable {
-            "桌面目录暂不可用，已暂停接管。程序会重试，也可按 F5 重新扫描。"
+            sirius_i18n::t("桌面目录暂不可用，已暂停接管。程序会重试，也可按 F5 重新扫描。")
         } else if !self.ready || self.guard.frozen() {
-            "正在等待桌面扫描和显示器配置稳定。"
+            sirius_i18n::t("正在等待桌面扫描和显示器配置稳定。")
         } else if !sirius_platform::desktop_available() {
-            "未检测到资源管理器桌面，已暂停接管。恢复后可点击「立即接管」。"
+            sirius_i18n::t("未检测到资源管理器桌面，已暂停接管。恢复后可点击「立即接管」。")
         } else if !self.mapped() {
-            "未接管。请检查所有桌面项目是否有可见面板入口。"
+            sirius_i18n::t("未接管。请检查所有桌面项目是否有可见面板入口。")
         } else if self.auto.pending {
-            "扫描完成，即将接管桌面图标。"
+            sirius_i18n::t("扫描完成，即将接管桌面图标。")
         } else {
-            "本次未自动接管。请检查面板和守护进程后点击「立即接管」。"
+            sirius_i18n::t("本次未自动接管。请检查面板和守护进程后点击「立即接管」。")
         }
     }
     pub(super) fn update_desktop_status(&mut self) {
@@ -191,7 +191,7 @@ impl App {
         let pref = sirius_shell::set_auto(&self.root.join("recovery"), false);
         self.restore();
         if let Err(e) = pref {
-            error(&format!("无法保存自动接管偏好。\n{e}"));
+            error(&sirius_i18n::tf!("无法保存自动接管偏好。\n{e}"));
         }
     }
     pub(super) fn toggle_auto(&mut self) {
@@ -199,7 +199,7 @@ impl App {
             return self.manual_restore();
         }
         if let Err(e) = sirius_shell::set_auto(&self.root.join("recovery"), true) {
-            return error(&format!("无法保存自动接管偏好。\n{e}"));
+            return error(&sirius_i18n::tf!("无法保存自动接管偏好。\n{e}"));
         }
         self.auto.enabled = true;
         if self.auto.preparing() {
@@ -215,18 +215,22 @@ impl App {
         }
         self.auto.cancel();
         if !sirius_platform::desktop_available() {
-            return error("未检测到资源管理器桌面。已保留系统图标状态，请在桌面恢复后重试。");
+            return error(sirius_i18n::t(
+                "未检测到资源管理器桌面。已保留系统图标状态，请在桌面恢复后重试。",
+            ));
         }
         if !self.can_start() || !self.mapped() {
-            return error("请等待完整扫描、恢复全部有内容的面板，并确认托盘和恢复快捷键可用。");
+            return error(sirius_i18n::t(
+                "请等待完整扫描、恢复全部有内容的面板，并确认托盘和恢复快捷键可用。",
+            ));
         }
-        if confirm(
+        if confirm(sirius_i18n::t(
             "现在由 Sirius 显示桌面文件并隐藏原生图标？\n\n按 Ctrl + Alt + R 可恢复并关闭自动接管。正常退出时恢复原状态，不移动文件。",
-        ) {
+        )) {
             if self.can_start() && self.mapped() && !self.auto.preparing() {
                 self.prepare_takeover(true);
             } else {
-                error("桌面状态已变化，请重新确认面板和恢复入口。");
+                error(sirius_i18n::t("桌面状态已变化，请重新确认面板和恢复入口。"));
             }
         }
     }

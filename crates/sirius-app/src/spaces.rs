@@ -3,6 +3,7 @@
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use sirius_core::{Layouts, Rect, Topology};
+use sirius_i18n::{t as tr, tf};
 use sirius_index::{Category, Rule, RuleKind};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -376,7 +377,7 @@ impl Workspace {
                 .iter()
                 .any(|p| !shared.contains(&p.panel) && paths.contains(&p.item.path))
             {
-                return Err(format!(
+                return Err(tf!(
                     "「{}」已将同一文件固定到其他分组。请先取消该固定。",
                     space.name
                 ));
@@ -424,7 +425,7 @@ impl Workspace {
             return Ok(());
         }
         self.publish_shared()?;
-        let next = self.spaces.others.remove(&id).ok_or("找不到工作空间")?;
+        let next = self.spaces.others.remove(&id).ok_or(tr("找不到工作空间"))?;
         let current = self.take_space();
         self.spaces.others.insert(self.spaces.id, Arc::new(current));
         self.load(id, Arc::unwrap_or_clone(next));
@@ -445,7 +446,10 @@ impl Workspace {
         };
         v.panels.clear();
         if which == "clean" {
-            v.add("收件箱".into(), Kind::Builtin(Category::Inbox));
+            v.add(
+                Category::Inbox.label().into(),
+                Kind::Builtin(Category::Inbox),
+            );
         } else {
             v.organize();
             let rules: &[(&str, &str)] = match which {
@@ -463,10 +467,10 @@ impl Workspace {
                     ("设计源文件", "psd,ai,fig,sketch,blend"),
                     ("导出素材", "svg,png,webp,jpg"),
                 ],
-                _ => return Err("未知工作空间模板".into()),
+                _ => return Err(tr("未知工作空间模板").into()),
             };
             for &(title, types) in rules {
-                let panel = v.add(title.into(), Kind::Virtual);
+                let panel = v.add(tr(title).into(), Kind::Virtual);
                 v.rules.push(Rule {
                     panel,
                     kind: RuleKind::Extension,
@@ -479,7 +483,7 @@ impl Workspace {
         // own cells before the first explicit layout is ever saved.
         let count = v.panels.len() + self.spaces.shared.len();
         if count > MAX_PANELS {
-            return Err("模板和共享面板超过 128 个，请先减少共享面板".into());
+            return Err(tr("模板和共享面板超过 128 个，请先减少共享面板").into());
         }
         v.spaces.initial_slots = (count > Category::ALL.len()).then_some(count as u8);
         Ok(v)
@@ -527,11 +531,15 @@ impl Workspace {
             .into_iter()
             .map(|(_, name)| name.trim().to_lowercase())
             .collect::<BTreeSet<_>>();
-        let suffix = if copy { " 副本" } else { "" };
+        let suffix = if copy {
+            format!(" {}", tr("副本"))
+        } else {
+            String::new()
+        };
         let mut n = 1;
         loop {
             let tail = if n == 1 {
-                suffix.to_owned()
+                suffix.clone()
             } else {
                 format!("{suffix} {n}")
             };
@@ -545,7 +553,7 @@ impl Workspace {
     }
     pub(crate) fn check_space_name(&self, name: &str, except: Option<Id>) -> Result<(), String> {
         if !valid_name(name) {
-            return Err("工作空间名称为空、过长或含有控制字符".into());
+            return Err(tr("工作空间名称为空、过长或含有控制字符").into());
         }
         let key = name.trim().to_lowercase();
         if self
@@ -553,14 +561,14 @@ impl Workspace {
             .iter()
             .any(|(id, n)| Some(*id) != except && n.trim().to_lowercase() == key)
         {
-            return Err("已有同名工作空间，请换一个名称".into());
+            return Err(tr("已有同名工作空间，请换一个名称").into());
         }
         Ok(())
     }
     fn insert_space(&mut self, mut source: Self, name: String) -> Result<Id, String> {
         self.check_space_name(&name, None)?;
         if self.spaces.others.len() >= MAX_SPACES - 1 {
-            return Err("最多支持 32 个工作空间".into());
+            return Err(tr("最多支持 32 个工作空间").into());
         }
         let id = self.spaces.next;
         self.spaces.next = id.saturating_add(1);
@@ -572,14 +580,14 @@ impl Workspace {
     }
     pub fn remove_space(&mut self, id: Id) -> Result<(), String> {
         if self.spaces.others.remove(&id).is_none() {
-            return Err("只能移除未使用的工作空间".into());
+            return Err(tr("只能移除未使用的工作空间").into());
         }
         Ok(())
     }
     /// Use a single grid transaction, leave locked, hidden and offline panels untouched.
     pub fn tile(&mut self, t: &Topology, ids: &[Id]) -> Result<(), String> {
         if self.locked || !t.valid() {
-            return Err("布局已锁定或显示器不可用".into());
+            return Err(tr("布局已锁定或显示器不可用").into());
         }
         let mut updates = vec![];
         for m in &t.monitors {
@@ -600,11 +608,11 @@ impl Workspace {
                 continue;
             }
             let slots = tile_grid(m.work, m.dpi, list.len(), &obstacles)
-                .ok_or("空余区域不足，请先隐藏部分面板或解除位置锁定")?;
+                .ok_or(tr("空余区域不足，请先隐藏部分面板或解除位置锁定"))?;
             updates.extend(list.into_iter().zip(slots).map(|(id, r)| (id, r, true)));
         }
         if updates.is_empty() {
-            return Err("没有可排列的面板".into());
+            return Err(tr("没有可排列的面板").into());
         }
         self.layouts.arrange(t, &updates);
         Ok(())

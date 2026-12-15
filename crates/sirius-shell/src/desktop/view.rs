@@ -25,7 +25,7 @@ impl Slot {
                 (n < 4).then_some(n + 1)
             })
             .map(|_| Self)
-            .map_err(|_| TIMEOUT.to_owned())
+            .map_err(|_| sirius_i18n::t(TIMEOUT).to_owned())
     }
 }
 impl Drop for Slot {
@@ -56,15 +56,15 @@ impl Observation {
                 _lock: lock.clone(),
                 done,
             })
-            .map_err(|_| FAILED)?;
+            .map_err(|_| sirius_i18n::t(FAILED))?;
         reply.recv_timeout(timeout).map_err(wait_error)?
     }
 }
 
 fn wait_error(error: RecvTimeoutError) -> String {
     match error {
-        RecvTimeoutError::Timeout => TIMEOUT,
-        RecvTimeoutError::Disconnected => FAILED,
+        RecvTimeoutError::Timeout => sirius_i18n::t(TIMEOUT),
+        RecvTimeoutError::Disconnected => sirius_i18n::t(FAILED),
     }
     .into()
 }
@@ -95,7 +95,7 @@ where
             // the only sender. No Shell call is made without an explicit permit.
             if let Ok(change) = permit.recv_timeout(timeout) {
                 let result = if Instant::now() >= change.deadline {
-                    Err(TIMEOUT.to_owned())
+                    Err(sirius_i18n::t(TIMEOUT).to_owned())
                 } else {
                     write(change.hidden)
                 };
@@ -134,7 +134,7 @@ impl Authorization {
             || cancelled(&self.cancel)
             || unsafe { WaitForSingleObject(HANDLE(self.guard.as_raw_handle()), 0) } != WAIT_TIMEOUT
         {
-            return Err("已取消桌面接管，或守护进程已退出".into());
+            return Err(sirius_i18n::t("已取消桌面接管，或守护进程已退出").into());
         }
         Ok(())
     }
@@ -147,12 +147,12 @@ fn open_view(
     unsafe { OleInitialize(None) }.map_err(reason)?;
     let apartment = Apartment { _slot: slot };
     let pid = shell_pid()?;
-    let view = desktop().map_err(|e| format!("无法访问 Windows 桌面 ({e})"))?;
+    let view = desktop().map_err(|e| sirius_i18n::tf!("无法访问 Windows 桌面 ({e})"))?;
     let mask = FWF_NOICONS.0 as u32;
     let flags = unsafe { view.GetCurrentFolderFlags() }
-        .map_err(|e| format!("无法读取 Windows 桌面状态 ({e})"))?;
+        .map_err(|e| sirius_i18n::tf!("无法读取 Windows 桌面状态 ({e})"))?;
     if shell_pid()? != pid {
-        return Err("资源管理器已更换，已取消桌面操作".into());
+        return Err(sirius_i18n::t("资源管理器已更换，已取消桌面操作").into());
     }
     // Declaration order also covers a cancelled permit. Release the Shell
     // interface before uninitializing its STA, outside the desktop lock.
@@ -168,13 +168,13 @@ fn open_view(
         let opened = &opened;
         let view = &opened.view;
         if shell_pid()? != pid {
-            return Err("资源管理器已更换，已取消桌面操作".into());
+            return Err(sirius_i18n::t("资源管理器已更换，已取消桌面操作").into());
         }
         if let Some(authorization) = &authorization {
             authorization.check()?;
         }
         unsafe { view.SetCurrentFolderFlags(mask, if hidden { mask } else { 0 }) }
-            .map_err(|e| format!("无法修改 Windows 桌面状态 ({e})"))
+            .map_err(|e| sirius_i18n::tf!("无法修改 Windows 桌面状态 ({e})"))
     };
     Ok((flags & mask != 0, write))
 }
@@ -183,7 +183,7 @@ fn shell_pid() -> Result<u32, String> {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid)) };
     if pid == 0 {
-        Err("资源管理器尚未就绪".into())
+        Err(sirius_i18n::t("资源管理器尚未就绪").into())
     } else {
         Ok(pid)
     }
@@ -227,7 +227,7 @@ impl Visibility for Explorer {
     fn set(&self, hidden: bool, lock: &Arc<File>) -> Result<(), String> {
         self.current
             .take()
-            .ok_or(FAILED)?
+            .ok_or(sirius_i18n::t(FAILED))?
             .set(hidden, lock, RESPONSE)
     }
 }
@@ -260,7 +260,7 @@ mod tests {
             if cancel {
                 drop(result.unwrap());
             } else {
-                assert!(matches!(result, Err(message) if message == TIMEOUT));
+                assert!(matches!(result, Err(message) if message == sirius_i18n::t(TIMEOUT)));
                 release.send(()).unwrap();
             }
             assert_eq!(
@@ -324,7 +324,7 @@ mod tests {
         let request =
             thread::spawn(move || observed.set(true, &transaction, Duration::from_millis(200)));
         assert!(start.recv_timeout(Duration::from_secs(3)).unwrap());
-        assert_eq!(request.join().unwrap(), Err(TIMEOUT.into()));
+        assert_eq!(request.join().unwrap(), Err(sirius_i18n::t(TIMEOUT).into()));
         assert_eq!(lock(root).unwrap_err(), BUSY);
         resume.send(()).unwrap();
         drop(lock_for(root, Duration::from_secs(2)).unwrap());

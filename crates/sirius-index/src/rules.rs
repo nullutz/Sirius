@@ -111,7 +111,7 @@ impl Rules {
         for (i, rule) in rules.iter().enumerate() {
             let p = rule.pattern.trim();
             if p.is_empty() || p.len() > 4096 {
-                return Err(format!("第 {} 条规则为空或过长", i + 1));
+                return Err(sirius_i18n::tf!("第 {} 条规则为空或过长", i + 1));
             }
             let matcher = match rule.kind {
                 RuleKind::Extension => {
@@ -126,7 +126,7 @@ impl Rules {
                         .filter(|s| !s.is_empty())
                         .collect();
                     if exts.is_empty() {
-                        return Err(format!("第 {} 条规则缺少扩展名", i + 1));
+                        return Err(sirius_i18n::tf!("第 {} 条规则缺少扩展名", i + 1));
                     }
                     Matcher::Extension(exts)
                 }
@@ -135,7 +135,7 @@ impl Rules {
                     RegexBuilder::new(p)
                         .size_limit(2 << 20)
                         .build()
-                        .map_err(|e| format!("第 {} 条正则表达式无效\n{e}", i + 1))?,
+                        .map_err(|e| sirius_i18n::tf!("第 {} 条正则表达式无效\n{e}", i + 1))?,
                 ),
                 RuleKind::Directory => Matcher::Directory(normalized_dir(p)),
             };

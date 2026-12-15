@@ -2,10 +2,11 @@
 //! are relative to the unscrolled body, so scrolling needs no text shaping.
 use super::{Component, WidgetTarget, validate_components};
 use crate::layout::px;
+use sirius_i18n::{Language, current};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use windows::{
     Win32::Graphics::DirectWrite::*,
-    core::{Result, w},
+    core::{HSTRING, Result, w},
 };
 
 #[derive(Clone, Copy)]
@@ -44,6 +45,7 @@ pub(crate) struct Flow {
 }
 
 struct Cached {
+    language: Language,
     dpi: u32,
     width: i32,
     data: Vec<Component>,
@@ -52,13 +54,16 @@ struct Cached {
 
 impl Flow {
     pub fn get(data: &[Component], width: i32, dpi: u32) -> Rc<Self> {
+        let language = current();
         thread_local! {
             static CACHE: RefCell<VecDeque<Cached>> = const { RefCell::new(VecDeque::new()) };
         }
         if let Some(hit) = CACHE.with_borrow(|entries| {
             entries
                 .iter()
-                .find(|e| e.width == width && e.dpi == dpi && e.data == data)
+                .find(|e| {
+                    e.width == width && e.dpi == dpi && e.language == language && e.data == data
+                })
                 .map(|e| e.flow.clone())
         }) {
             return hit;
@@ -73,6 +78,7 @@ impl Flow {
         CACHE.with_borrow_mut(|entries| {
             entries.truncate(7);
             entries.push_front(Cached {
+                language,
                 dpi,
                 width,
                 data: data.to_vec(),
@@ -220,6 +226,8 @@ struct Typesetter {
 
 impl Typesetter {
     fn new(dpi: u32) -> Result<Self> {
+        let language = current();
+        let locale = HSTRING::from(language.code());
         unsafe {
             let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let font = |size, weight| {
@@ -230,8 +238,9 @@ impl Typesetter {
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
                     size * dpi.clamp(48, 768) as f32 / 96.,
-                    w!("zh-CN"),
+                    &locale,
                 )?;
+                crate::draw::reading_direction(&f, language)?;
                 f.SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK)?;
                 Ok::<_, windows::core::Error>(f)
             };

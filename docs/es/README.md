@@ -4,7 +4,7 @@
 
 [Inicio del proyecto](../../README.es.md)
 
-Empieza por la [instalación y el primer inicio](guide.md). La interfaz está en chino simplificado. Estas guías traducen los nombres de los menús al español.
+Empieza por la [instalación y el primer inicio](guide.md). Sirius usa el idioma de Windows o el inglés si ese idioma no está disponible. Elige entre ocho idiomas en **Configuración → Preferencias y sistema → Idioma**.
 
 **¿Quieres recuperar los iconos de Windows?** Pulsa **Ctrl + Alt + R**. Si la aplicación no responde, sigue los [pasos de recuperación](guide.md#restaurar-los-iconos-del-escritorio-de-windows).
 

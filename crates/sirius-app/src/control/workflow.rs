@@ -143,9 +143,9 @@ impl App {
         }
         while let Some(event) = self.control.ready_workflow(&self.session.live) {
             let reason = if event.checklist.is_some() {
-                "已完成整张清单。"
+                tr("已完成整张清单。")
             } else {
-                "已进入工作空间。"
+                tr("已进入工作空间。")
             };
             self.offer_registered(&event.action, reason);
         }

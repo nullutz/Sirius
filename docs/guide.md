@@ -4,7 +4,9 @@
 
 [Documentation](README.md)
 
-Sirius runs on Windows 11 x64. This guide translates the app's Simplified Chinese labels into English. The **…** button opens a panel's menu.
+Sirius runs on Windows 11 x64. The **…** button opens a panel's menu.
+
+Sirius follows the Windows display language and uses English if it is unsupported. Choose any of the eight languages in **Settings → Preferences and system → Language**.
 
 ## Choose how to run Sirius
 

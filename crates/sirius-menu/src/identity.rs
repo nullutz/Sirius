@@ -1,5 +1,6 @@
 //! RC installers recorded a boolean for their sparse package. Ask the OS for
 //! its actual external location before changing a registration or removing it.
+use sirius_i18n::{t, tf};
 use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf, ptr::null_mut};
 use windows_sys::Win32::{Foundation::*, Storage::Packaging::Appx::*};
 
@@ -12,7 +13,7 @@ fn check(code: WIN32_ERROR) -> Result<(), String> {
     if code == ERROR_SUCCESS {
         Ok(())
     } else {
-        Err(format!("无法核实菜单身份包的归属（{code}）"))
+        Err(tf!("无法核实菜单身份包的归属（{code}）"))
     }
 }
 
@@ -55,9 +56,12 @@ pub(super) fn registered() -> Result<Option<Package>, String> {
         return Ok(None);
     }
     if count != 1 || name.is_null() || name != buffer.as_mut_ptr() {
-        return Err("无法唯一确定菜单身份包".into());
+        return Err(t("无法唯一确定菜单身份包").into());
     }
-    let n = buffer.iter().position(|&c| c == 0).ok_or("菜单包名无效")?;
+    let n = buffer
+        .iter()
+        .position(|&c| c == 0)
+        .ok_or(t("菜单包名无效"))?;
     let full_name = OsString::from_wide(&buffer[..n]);
     let mut path = vec![0u16; 32768];
     let mut len = path.len() as u32;
@@ -69,10 +73,10 @@ pub(super) fn registered() -> Result<Option<Package>, String> {
             path.as_mut_ptr(),
         )
     })?;
-    let n = path.iter().position(|&c| c == 0).ok_or("菜单路径无效")?;
+    let n = path.iter().position(|&c| c == 0).ok_or(t("菜单路径无效"))?;
     let location = PathBuf::from(OsString::from_wide(&path[..n]));
     if !location.is_absolute() {
-        return Err("无法定位菜单的外部安装目录".into());
+        return Err(t("无法定位菜单的外部安装目录").into());
     }
     Ok(Some(Package {
         full_name,

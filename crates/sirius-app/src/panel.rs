@@ -289,7 +289,7 @@ impl Canvas {
         )?;
         let id = cfg.id;
         unsafe {
-            SetWindowTextW(h, wide(&cfg.title).as_ptr());
+            SetWindowTextW(h, wide(cfg.display_title()).as_ptr());
         }
         let registration = if accepts_files(&cfg.kind) {
             file_drop(h, id, sink.clone())
@@ -403,7 +403,7 @@ impl Canvas {
             // this title. Never overwrite it with a stale edit.
             self.editor = None;
             unsafe {
-                SetWindowTextW(self.h, wide(&cfg.title).as_ptr());
+                SetWindowTextW(self.h, wide(cfg.display_title()).as_ptr());
             }
         }
         self.image_size = cfg.icon_size;
@@ -843,10 +843,10 @@ impl Canvas {
                 self.rect.h
             },
             dpi: self.dpi,
-            title: &self.cfg.title,
+            title: self.cfg.display_title(),
             search: &self.search,
             searching: self.searching,
-            status: &self.status,
+            status: sirius_i18n::t(&self.status),
             widget: if let Kind::Widget(data) = &self.cfg.kind {
                 Some(data)
             } else {

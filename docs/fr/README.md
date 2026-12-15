@@ -4,7 +4,7 @@
 
 [Accueil du projet](../../README.fr.md)
 
-Commencez par [l’installation et le premier lancement](guide.md). L’interface est en chinois simplifié. Ces guides traduisent les libellés des menus en français.
+Commencez par [l’installation et le premier lancement](guide.md). Sirius utilise la langue d’affichage de Windows ou, si elle n’est pas prise en charge, l’anglais. Choisissez l’une des huit langues dans **Paramètres → Préférences et système → Langue**.
 
 **Vous voulez retrouver le bureau Windows ?** Appuyez sur **Ctrl + Alt + R**. Si l’application ne répond plus, suivez les [instructions de restauration](guide.md#restaurer-les-icônes-du-bureau-windows).
 

@@ -1,4 +1,4 @@
-# Sirius Workspace 2.5.0.20
+# Sirius Workspace 2.6.0.21
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
@@ -10,7 +10,7 @@ Sirius Workspace 是一款 Windows 11 x64 桌面整理工具。把桌面圖示�
 
 ## 開始使用
 
-從 [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest) 下載安裝程式或免安裝版 ZIP。程式介面目前使用簡體中文，本指南以繁體中文說明各項功能。
+從 [GitHub Releases](https://github.com/nullutz/Sirius/releases/latest) 下載安裝程式或免安裝版 ZIP。Sirius 預設使用 Windows 顯示語言。若不支援該語言，則使用英文。您可以在**設定 → 偏好與系統 → 語言**中切換八種語言。
 
 1. 執行安裝程式，或完整解壓縮免安裝版 ZIP 後開啟 `sirius-app.exe`。請將 `sirius-shell.exe`、`sirius-cli.exe` 和 `sirius-mcp.exe` 留在同一資料夾。安裝版和免安裝版共用目前使用者的設定。
 2. 在任一面板右上角選擇 **… → 新增分組**。按一下標題改名，再把圖示拖曳至插入線處鬆開。拖曳標題列可以移動整個面板。

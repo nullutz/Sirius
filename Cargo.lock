@@ -505,7 +505,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sirius-app"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "embed-resource",
  "serde",
@@ -513,6 +513,7 @@ dependencies = [
  "sha2",
  "sirius-automation",
  "sirius-core",
+ "sirius-i18n",
  "sirius-index",
  "sirius-ipc",
  "sirius-menu",
@@ -527,11 +528,12 @@ dependencies = [
 
 [[package]]
 name = "sirius-automation"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sirius-i18n",
  "sirius-index",
  "tempfile",
  "windows-sys",
@@ -539,10 +541,11 @@ dependencies = [
 
 [[package]]
 name = "sirius-cli"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "serde",
  "serde_json",
+ "sirius-i18n",
  "sirius-ipc",
  "sirius-mcp",
  "tempfile",
@@ -550,31 +553,52 @@ dependencies = [
 
 [[package]]
 name = "sirius-core"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sirius-i18n",
+]
+
+[[package]]
+name = "sirius-i18n"
+version = "2.6.0+21"
+dependencies = [
+ "sirius-i18n-macros",
+ "windows-registry",
+ "windows-sys",
+]
+
+[[package]]
+name = "sirius-i18n-macros"
+version = "2.6.0+21"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
 name = "sirius-index"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "regex",
  "serde",
+ "sirius-i18n",
  "tempfile",
  "windows",
 ]
 
 [[package]]
 name = "sirius-ipc"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "getrandom",
  "hmac",
  "serde_json",
  "sha2",
+ "sirius-i18n",
  "tempfile",
  "tokio",
  "windows-sys",
@@ -582,13 +606,14 @@ dependencies = [
 
 [[package]]
 name = "sirius-mcp"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "base64",
  "http-body-util",
  "hyper",
  "hyper-util",
  "serde_json",
+ "sirius-i18n",
  "sirius-ipc",
  "subtle",
  "tempfile",
@@ -597,28 +622,31 @@ dependencies = [
 
 [[package]]
 name = "sirius-menu"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
+ "sirius-i18n",
  "windows-registry",
  "windows-sys",
 ]
 
 [[package]]
 name = "sirius-platform"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "sirius-core",
+ "sirius-i18n",
  "tracing",
  "windows",
 ]
 
 [[package]]
 name = "sirius-render"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "serde",
  "serde_json",
  "sirius-core",
+ "sirius-i18n",
  "taffy",
  "windows",
  "windows-numerics",
@@ -626,12 +654,13 @@ dependencies = [
 
 [[package]]
 name = "sirius-setup"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "embed-resource",
  "serde",
  "serde_json",
  "sha2",
+ "sirius-i18n",
  "sirius-menu",
  "tempfile",
  "windows",
@@ -640,12 +669,13 @@ dependencies = [
 
 [[package]]
 name = "sirius-shell"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "lru",
  "serde",
  "serde_json",
  "sirius-core",
+ "sirius-i18n",
  "sirius-index",
  "tempfile",
  "windows",
@@ -654,11 +684,12 @@ dependencies = [
 
 [[package]]
 name = "sirius-storage"
-version = "2.5.0+20"
+version = "2.6.0+21"
 dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sirius-i18n",
  "tempfile",
  "windows",
 ]

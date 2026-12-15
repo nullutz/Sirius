@@ -1,6 +1,7 @@
 //! Consent-gated, journalled file moves on local Windows volumes.
 //! Public previews are intentionally single-use and cannot be deserialized.
 use serde::{Deserialize, Serialize};
+use sirius_i18n::{t as tr, tf};
 use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, String>;
@@ -82,7 +83,7 @@ fn leaf(name: &str) -> bool {
 
 // Validate the literal string before Path::components can normalize "." or "//".
 fn validate(path: &Path) -> Result<&str> {
-    let raw = path.to_str().ok_or("无效的文件名编码")?;
+    let raw = path.to_str().ok_or(tr("无效的文件名编码"))?;
     let bytes = raw.as_bytes();
     if bytes.len() < 4
         || !bytes[0].is_ascii_alphabetic()
@@ -92,9 +93,10 @@ fn validate(path: &Path) -> Result<&str> {
             .split('\\')
             .any(|n| !leaf(n) || n.to_ascii_lowercase().starts_with(PREFIX))
     {
-        return Err(
-            "仅允许本地盘符下的规范绝对路径，禁止根目录、特殊设备、隐藏数据流及保留名称".into(),
-        );
+        return Err(tr(
+            "仅允许本地盘符下的规范绝对路径，禁止根目录、特殊设备、隐藏数据流及保留名称",
+        )
+        .into());
     }
     Ok(raw)
 }
@@ -122,7 +124,7 @@ impl Grant {
     pub fn pin(&self) -> Result<DirectoryLock> {
         let dir = Directory::open(&self.path, false)?;
         if self.volume != dir.volume || self.root != dir.id() {
-            return Err("授权目录已更改，请重新选择目录".into());
+            return Err(tr("授权目录已更改，请重新选择目录").into());
         }
         Ok(DirectoryLock { _directory: dir })
     }
@@ -141,16 +143,16 @@ impl Grant {
 
 fn parent(grants: &[Grant], path: &Path) -> Result<Directory> {
     validate(path)?;
-    let p = path.parent().ok_or("文件缺少父目录")?;
+    let p = path.parent().ok_or(tr("文件缺少父目录"))?;
     let grant = grants
         .iter()
         .filter(|g| p.starts_with(&g.path))
         .max_by_key(|g| g.path.components().count())
-        .ok_or("路径不在已授权目录内")?;
+        .ok_or(tr("路径不在已授权目录内"))?;
     let depth = validate(&grant.path)?[3..].split('\\').count();
     let dir = Directory::open(p, false)?;
     if grant.volume != dir.volume || dir.ids.get(depth) != Some(&grant.root) {
-        return Err("授权目录已改变，请撤销原授权并重新选择目录".into());
+        return Err(tr("授权目录已改变，请撤销原授权并重新选择目录").into());
     }
     Ok(dir)
 }
@@ -197,42 +199,39 @@ impl Preview {
     }
     /// For the trusted confirmation surface only. Never return this to an AI client.
     pub fn summary(&self) -> String {
-        use std::fmt::Write;
         let n = self.plan.items.iter().filter(|i| !i.skipped).count();
         let mut text = if self.recovery {
-            "恢复未完成的文件移动，已完成的项目将先核对并跳过。".to_owned()
+            tr("恢复未完成的文件移动，已完成的项目将先核对并跳过。").to_owned()
         } else {
-            "确认移动以下文件？".to_owned()
+            tr("确认移动以下文件？").to_owned()
         };
-        let _ = write!(
-            text,
+        text.push_str(&tf!(
             "\n事务 {}\n共 {} 项，移动 {} 项，跳过 {} 项。",
             self.id(),
             self.plan.items.len(),
             n,
             self.plan.items.len() - n
-        );
+        ));
         if self.plan.items.iter().any(|i| i.cross_volume && !i.skipped) {
-            text.push_str("\n跨卷移动按目标目录继承权限，复制并校验后移除原文件。");
+            text.push_str(tr("\n跨卷移动按目标目录继承权限，复制并校验后移除原文件。"));
         }
-        text.push_str("\n不会覆盖现有文件。文件移动不属于布局撤销。");
+        text.push_str(tr("\n不会覆盖现有文件。文件移动不属于布局撤销。"));
         for (index, item) in self.plan.items.iter().enumerate() {
             let kind = if item.skipped {
-                "跳过冲突"
+                tr("跳过冲突")
             } else if item.cross_volume {
-                "跨卷移动"
+                tr("跨卷移动")
             } else {
-                "移动"
+                tr("移动")
             };
-            let _ = write!(
-                text,
+            text.push_str(&tf!(
                 "\n\n{}. {}（{} 字节）\n{}\n→ {}",
                 index + 1,
                 kind,
                 item.stamp.len,
                 item.source.display(),
                 item.target.display()
-            );
+            ));
         }
         text
     }
@@ -242,7 +241,7 @@ fn numbered(requested: &Path, n: usize) -> Result<PathBuf> {
     let stem = requested
         .file_stem()
         .and_then(|s| s.to_str())
-        .ok_or("目标文件名无效")?;
+        .ok_or(tr("目标文件名无效"))?;
     let mut suffix = format!(" ({n})");
     if let Some(ext) = requested.extension().and_then(|s| s.to_str()) {
         suffix.push('.');
@@ -265,7 +264,9 @@ fn numbered(requested: &Path, n: usize) -> Result<PathBuf> {
         result.push(ch);
     }
     if result.is_empty() {
-        return Err("路径或扩展名过长，无法保留文件名并追加编号。请选择较短的目标名称。".into());
+        return Err(
+            tr("路径或扩展名过长，无法保留文件名并追加编号。请选择较短的目标名称。").into(),
+        );
     }
     result.push_str(&suffix);
     let candidate = requested.with_file_name(result);
@@ -287,17 +288,17 @@ fn destination(
             return Ok((candidate, false));
         }
         match conflict {
-            Conflict::Abort => return Err("目标已存在或批次内重名，未移动任何文件".into()),
+            Conflict::Abort => return Err(tr("目标已存在或批次内重名，未移动任何文件").into()),
             Conflict::Skip => return Ok((requested.to_owned(), true)),
             Conflict::Rename => candidate = numbered(requested, n)?,
         }
     }
-    Err("目标重名过多，请选择其他文件名".into())
+    Err(tr("目标重名过多，请选择其他文件名").into())
 }
 
 pub fn preview(grants: &[Grant], requests: &[MoveRequest], conflict: Conflict) -> Result<Preview> {
     if requests.is_empty() || requests.len() > LIMIT {
-        return Err("每次文件移动限 1 至 100 项".into());
+        return Err(tr("每次文件移动限 1 至 100 项").into());
     }
     let mut items = Vec::new();
     let mut sources = HashSet::new();
@@ -307,7 +308,7 @@ pub fn preview(grants: &[Grant], requests: &[MoveRequest], conflict: Conflict) -
         let dst = parent(grants, &request.target)?;
         if src.id() == dst.id() && name(&request.source).eq_ignore_ascii_case(name(&request.target))
         {
-            return Err("源文件与目标相同".into());
+            return Err(tr("源文件与目标相同").into());
         }
         let file = src.file(name(&request.source), Mode::Read)?;
         let cross_volume = src.volume != dst.volume;
@@ -316,7 +317,7 @@ pub fn preview(grants: &[Grant], requests: &[MoveRequest], conflict: Conflict) -
         }
         let stamp = native::stamp(&file)?;
         if !sources.insert(stamp.id) {
-            return Err("批次中源文件重复".into());
+            return Err(tr("批次中源文件重复").into());
         }
         let (target, skipped) = destination(&dst, &request.target, &mut taken, conflict)?;
         items.push(Item {

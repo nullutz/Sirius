@@ -7,6 +7,7 @@
 #include <shlwapi.h>
 #include <strsafe.h>
 #include <new>
+#include "language.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -35,19 +36,13 @@ DWORD snapshot() noexcept {
     return bits;
 }
 
-constexpr PCWSTR label(ULONG command, DWORD state) noexcept {
-    switch (command) {
-    case 0: return L"Sirius Workspace";
-    case 1: return (state & 1) ? L"显示全部面板" : L"隐藏全部面板";
-    case 2: return (state & 2) ? L"解锁布局" : L"锁定布局";
-    case 3: return L"新建分组";
-    case 4: return L"添加文件夹面板…";
-    case 5: return L"一键整理桌面";
-    case 6: return L"撤销上次操作";
-    case 7: return L"设置…";
-    case 8: return L"切换工作空间…";
-    default: return nullptr;
-    }
+PCWSTR label(ULONG command, DWORD state) noexcept {
+    if (command == 0) return L"Sirius Workspace";
+    if (command > entries) return nullptr;
+    const auto lang = menu_language();
+    if (command == 1) return menu_text[(state & 1) ? 0 : 1][lang];
+    if (command == 2) return menu_text[(state & 2) ? 2 : 3][lang];
+    return menu_text[command + 1][lang];
 }
 
 // No search-path lookup, registry command string, or shell parser.

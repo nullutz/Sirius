@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+sirius-i18n.workspace = true
 getrandom = "0.4"
 hmac = "0.13"
 serde_json.workspace = true

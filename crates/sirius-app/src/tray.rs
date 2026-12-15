@@ -3,6 +3,7 @@
 //! wake the pump, returning to Explorer before entering the native menu loop.
 //! Never wait on the main STA for rendering, file work or desktop recovery.
 use super::*;
+use sirius_i18n::t as tr;
 mod notify;
 use std::{
     ptr::null,
@@ -83,7 +84,7 @@ impl Snapshot {
                 .map(|p| {
                     (
                         p.id,
-                        p.title.clone(),
+                        p.display_title().to_owned(),
                         app.panels.get(&p.id).is_some_and(|p| p.shown),
                     )
                 })
@@ -113,17 +114,17 @@ impl Snapshot {
                 false,
             );
         }
-        menu.add(28, "全局搜索…");
-        menu.add(29, "控制与自动化…");
+        menu.add(28, tr("全局搜索…"));
+        menu.add(29, tr("控制与自动化…"));
         let panels = Menu::new();
         for (i, (_, name, shown)) in self.panels.iter().enumerate() {
             panels.item(100 + i, name, !self.frozen, *shown);
         }
-        menu.sub("面板可见性", panels);
-        menu.add(8, "召回离线面板");
-        menu.add(9, "恢复 Windows 图标并关闭自动接管");
+        menu.sub(tr("面板可见性"), panels);
+        menu.add(8, tr("召回离线面板"));
+        menu.add(9, tr("恢复 Windows 图标并关闭自动接管"));
         menu.line();
-        menu.add(10, "退出 Sirius Workspace");
+        menu.add(10, tr("退出 Sirius Workspace"));
         menu
     }
     fn panel(&self, cmd: usize) -> Option<(Id, bool)> {

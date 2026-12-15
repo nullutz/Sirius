@@ -17,7 +17,7 @@ fn directory() -> Result<PathBuf, String> {
     let root = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .ok_or("本地配置目录无效")?;
+        .ok_or(sirius_i18n::t("本地配置目录无效"))?;
     Ok(root.join("SiriusWorkspace").join("recovery"))
 }
 
@@ -38,7 +38,7 @@ fn transfer(
     session: &[OwnedHandle; 2],
 ) -> Result<Child, String> {
     if !valid(token) {
-        return Err(INVALID.into());
+        return Err(sirius_i18n::t(INVALID).into());
     }
     let (read, mut write) = io::pipe().map_err(reason)?;
     let child = command.stdin(read).spawn().map_err(reason)?;
@@ -73,16 +73,16 @@ fn decode(input: impl Read) -> Result<String, String> {
     input
         .take(LENGTH as u64 + 1)
         .read_to_string(&mut token)
-        .map_err(|_| INVALID)?;
+        .map_err(|_| sirius_i18n::t(INVALID))?;
     if !valid(&token) {
-        return Err(INVALID.into());
+        return Err(sirius_i18n::t(INVALID).into());
     }
     Ok(token)
 }
 
 pub(super) fn launch(root: &Path, token: &str, session: &[OwnedHandle; 2]) -> Result<(), String> {
     if root != directory()? {
-        return Err(INVALID.into());
+        return Err(sirius_i18n::t(INVALID).into());
     }
     // Independent recovery must outlive shutdown. Dropping a Windows Child
     // closes our process handle without terminating or waiting for it.
@@ -100,7 +100,8 @@ fn receive(input: impl Read + Send + 'static, timeout: Duration) -> Result<Strin
             let _ = send.send(decode(input));
         })
         .map_err(reason)?;
-    recv.recv_timeout(timeout).map_err(|_| INVALID)?
+    recv.recv_timeout(timeout)
+        .map_err(|_| sirius_i18n::t(INVALID))?
 }
 
 pub(super) fn resume(view: &impl Visibility) -> Result<(), String> {
@@ -108,7 +109,7 @@ pub(super) fn resume(view: &impl Visibility) -> Result<(), String> {
     let handle = HANDLE(input.as_raw_handle());
     unsafe {
         if GetFileType(handle) != FILE_TYPE_PIPE {
-            return Err(INVALID.into());
+            return Err(sirius_i18n::t(INVALID).into());
         }
         SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)).map_err(reason)?;
     }
@@ -144,7 +145,7 @@ pub(super) fn recover_session(
             let event = HANDLE(retry.as_raw_handle());
             match unsafe { WaitForSingleObject(event, delay.as_millis() as u32) } {
                 WAIT_TIMEOUT | WAIT_OBJECT_0 => Ok(true),
-                _ => Err("等待桌面恢复重试失败".into()),
+                _ => Err(sirius_i18n::t("等待桌面恢复重试失败").into()),
             }
         },
     )

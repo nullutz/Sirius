@@ -128,13 +128,13 @@ impl Workspace {
         let mut moved_keys = HashSet::new();
         for (&id, items) in &moves {
             if !self.group(id) {
-                return Err("目标不是可用分组".into());
+                return Err(sirius_i18n::t("目标不是可用分组").into());
             }
             for item in items {
                 if selected.insert(&item.entry.path, (id, item)).is_some()
                     || !moved_keys.insert(key(&item.entry))
                 {
-                    return Err("选择含有重复或无法区分的图标".into());
+                    return Err(sirius_i18n::t("选择含有重复或无法区分的图标").into());
                 }
             }
         }
@@ -149,7 +149,7 @@ impl Workspace {
                         None => pin.item.size != e.size || pin.item.modified != e.modified,
                     }
                 {
-                    return Err("引用存在冲突，请先核对失效或重复的引用".into());
+                    return Err(sirius_i18n::t("引用存在冲突，请先核对失效或重复的引用").into());
                 }
             }
         }
@@ -176,7 +176,7 @@ impl Workspace {
                 .copied()
                 .filter(|k| !moved_keys.contains(k))
                 .collect();
-            let panel = self.panel(id).ok_or("目标分组已移除")?;
+            let panel = self.panel(id).ok_or(sirius_i18n::t("目标分组已移除"))?;
             let mut pinned = sorted.iter().filter(|k| panel.top.contains(k)).count();
             let mut next_in_block = 0;
             for item in items {
@@ -253,13 +253,13 @@ impl Workspace {
             .iter()
             .any(|p| p.item.path == new_entry.path && (p.panel != id || p.item.path != path))
         {
-            return Err("所选图标已有其他引用".into());
+            return Err(sirius_i18n::t("所选图标已有其他引用").into());
         }
         let pin = self
             .pins
             .iter_mut()
             .find(|p| p.panel == id && p.item.path == path)
-            .ok_or("待修复的引用不存在")?;
+            .ok_or(sirius_i18n::t("待修复的引用不存在"))?;
         let old = key(&pin.item);
         let new = key(&new_entry);
         pin.item = new_entry;

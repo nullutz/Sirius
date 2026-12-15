@@ -4,7 +4,9 @@
 
 [Dokumentation](README.md)
 
-Sirius läuft unter Windows 11 x64. Die Bedienoberfläche ist auf vereinfachtem Chinesisch. Diese Anleitung verwendet deutsche Übersetzungen der Menüeinträge. Mit **…** öffnest du das Menü eines Bereichs.
+Sirius läuft unter Windows 11 x64. Mit **…** öffnest du das Menü eines Bereichs.
+
+Sirius übernimmt die Windows-Anzeigesprache und verwendet sonst Englisch. Unter **Einstellungen → Präferenzen und System → Sprache** stehen acht Sprachen zur Auswahl.
 
 ## Eine Variante auswählen
 
