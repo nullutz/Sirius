@@ -1072,6 +1072,9 @@ impl App {
         if current && commit && d.gesture == Gesture::TitlePress && d.on_text {
             self.rename_click(id, d.start);
         }
+        if self.layer == desktop_return::Layer::Pending {
+            self.yield_to_apps();
+        }
     }
 }
 

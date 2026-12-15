@@ -91,6 +91,8 @@ fn exercise_input(app: &mut App) {
     app.input(2, WM_MOUSEMOVE, 0, position(title_x + 10, title_y + 20));
     app.frame();
     assert_ne!(app.panels[&2].rect, before);
+    app.event(Event(app.owner, LOWER_PANELS, 0, 0));
+    assert!(app.layer == Layer::Pending);
     let previous = app.desktop;
     let generation = app.sink.pin_generation();
     let send = |a: &mut App, unavailable| {
@@ -115,6 +117,7 @@ fn exercise_input(app: &mut App) {
     app.desktop = previous;
     app.ready = true;
     app.cancel_drag();
+    assert!(app.layer == Layer::Desktop);
     assert_eq!(app.panels[&2].rect, before);
 }
 
@@ -267,6 +270,99 @@ fn exercise_repair_failure(app: &mut App, shell: HWND, other: HWND) {
     app.close_settings();
 }
 
+fn exercise_window_events(app: &mut App, other: HWND, child: HWND) -> Result<(), String> {
+    // The hook skips our process, so deliver our synthetic application's
+    // WinEvents to the callback and pump the real broker messages.
+    let notify = |event, h| unsafe {
+        window_event(NONE, event, h, OBJID_WINDOW, CHILDID_SELF as i32, 0, 0);
+    };
+    for event in [EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND] {
+        app.command(8);
+        let panel = app.panels[&2].h;
+        assert!(above(panel, other));
+        app.event(Event(panel, LOWER_PANELS, 0, 0));
+        notify(EVENT_OBJECT_SHOW, child);
+        pump(app, Duration::from_secs(1), |_| true)?;
+        assert!(app.layer == Layer::Raised && above(panel, other));
+
+        notify(event, other);
+        pump(app, Duration::from_secs(1), |a| a.layer == Layer::Desktop)?;
+    }
+    Ok(())
+}
+
+fn exercise_background_launch(
+    app: &mut App,
+    root: HWND,
+    other: HWND,
+    active: HWND,
+) -> Result<(), String> {
+    let panel = app.panels[&2].h;
+    let second = app
+        .panels
+        .values()
+        .find(|p| p.shown && p.h != panel)
+        .unwrap()
+        .h;
+    front(root);
+    front(other);
+    front(active);
+    unsafe {
+        SetActiveWindow(active);
+    }
+    let focus = unsafe { GetActiveWindow() };
+    assert_eq!(focus, active);
+    // A passive reveal must be below existing applications on its first frame.
+    unsafe {
+        ShowWindow(panel, SW_HIDE);
+    }
+    front(panel);
+    place_above_desktop(panel, root);
+    app.panels.get_mut(&2).unwrap().reveal(&app.icons)?;
+    assert!(above(other, panel) && above(panel, root));
+
+    // Show an inactive app behind two panels. A different app remains
+    // in front throughout, so checking only the foreground HWND would miss it.
+    front(second);
+    front(panel);
+    front(active);
+    unsafe {
+        ShowWindow(other, SW_HIDE);
+        assert_ne!(
+            SetWindowPos(
+                other,
+                second,
+                0,
+                0,
+                0,
+                0,
+                SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
+            ),
+            0
+        );
+    }
+    assert!(above(active, panel) && above(panel, second) && above(second, other));
+    let paints = app.panels[&2].paints;
+    app.lower_above(root);
+    assert!(above(active, other) && above(other, panel));
+    assert!(above(panel, second) && above(second, root));
+    assert_eq!(app.panels[&2].paints, paints);
+    assert_eq!(unsafe { GetActiveWindow() }, focus);
+    // A click gives the panel keyboard focus. Lowering it must not take
+    // that focus away from keyboard navigation and inline search.
+    unsafe {
+        SetActiveWindow(panel);
+    }
+    assert_eq!(unsafe { GetActiveWindow() }, panel);
+    app.lower_above(root);
+    assert!(above(active, other) && above(other, panel));
+    assert_eq!(unsafe { GetActiveWindow() }, panel);
+    unsafe {
+        SetActiveWindow(active);
+    }
+    Ok(())
+}
+
 fn scenario() -> Result<(), String> {
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let desktop = tmp.path().join("Desktop");
@@ -280,12 +376,14 @@ fn scenario() -> Result<(), String> {
     let shell = fake("Progman", NONE);
     let worker = fake("WorkerW", NONE);
     assert_eq!(desktop_root(shell, worker), None);
-    let _view = fake("SHELLDLL_DefView", worker);
+    let view = fake("SHELLDLL_DefView", worker);
     assert_eq!(desktop_root(shell, worker), Some(worker));
     assert_eq!(desktop_root(shell, shell), Some(shell));
     let other = fake("Sirius.OrdinaryApp", NONE);
+    let active = fake("Sirius.SecondApp", NONE);
     assert_eq!(desktop_root(shell, other), None);
     let listener = Watch::start(app.owner).ok_or("注册前台事件失败")?;
+    assert!(!listener.shown.is_null());
     assert!(Watch::start(app.owner).is_none());
     app.hidden = true;
     app.sync();
@@ -346,6 +444,8 @@ fn scenario() -> Result<(), String> {
         assert!(!app.desktop_inaccessible());
         exercise_repair_failure(&mut app, shell, other);
         exercise_scan(&mut app)?;
+        exercise_window_events(&mut app, other, view)?;
+        exercise_background_launch(&mut app, worker, other, active)?;
         let revision = app.revision;
         let original = app.session.live.clone();
         for round in 0..20 {
@@ -377,9 +477,13 @@ fn scenario() -> Result<(), String> {
             front(root);
             front(other);
             let focus = unsafe { GetActiveWindow() };
-            assert!(above(root, app.panels[&2].h));
+            assert!(
+                above(root, app.panels[&2].h),
+                "round {round}: failed to simulate desktop above panel, active={focus:?}"
+            );
             // A stale activation notification must do nothing.
             app.repair_desktop(|| desktop_root(shell, other));
+            app.lower_above(root);
             assert!(above(root, app.panels[&2].h));
             app.repair_desktop(|| desktop_root(shell, root));
             for p in app.panels.values().filter(|p| p.shown) {
@@ -405,7 +509,17 @@ fn scenario() -> Result<(), String> {
             assert_eq!(unsafe { IsWindowVisible(app.panels[&id].h) }, 0);
             assert_eq!(unsafe { GetActiveWindow() }, focus);
             let paints = app.panels[&2].paints;
-            app.repair_desktop(|| desktop_root(shell, root));
+            // A panel can be above an application which was shown without
+            // activation. The desktop is already below both of them.
+            front(app.panels[&2].h);
+            assert!(above(app.panels[&2].h, other) && above(other, root));
+            if round % 2 == 0 {
+                app.lower_above(root);
+            } else {
+                app.repair_desktop(|| desktop_root(shell, root));
+            }
+            assert!(above(other, app.panels[&2].h) && above(app.panels[&2].h, root));
+            assert_eq!(unsafe { GetActiveWindow() }, focus);
             assert_eq!(app.panels[&2].paints, paints);
             exercise_input(&mut app);
             assert_eq!(app.revision, revision);
@@ -424,6 +538,7 @@ fn scenario() -> Result<(), String> {
     }
     drop(listener);
     unsafe {
+        DestroyWindow(active);
         DestroyWindow(other);
         DestroyWindow(worker);
         DestroyWindow(shell);

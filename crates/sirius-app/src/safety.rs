@@ -107,6 +107,7 @@ impl Sink {
     /// Non-file-row commands open a mapped folder or reveal a location.
     /// A replacement file at the folder's former path must never execute.
     pub fn launch(&self, path: PathBuf, reveal: bool) {
+        self.send(Reply::Finished(Box::new(App::yield_to_apps)));
         self.shell_job("shell-open", move || {
             if !reveal && !path.is_dir() {
                 return Err(sirius_i18n::t("映射目录已移走或不再是文件夹。").into());
@@ -116,6 +117,9 @@ impl Sink {
     }
 
     pub fn launch_item(&self, item: Arc<Entry>, reveal: bool) {
+        // Reusing an existing window may produce neither a show nor a
+        // foreground event. End an explicit recall on launch as well.
+        self.send(Reply::Finished(Box::new(App::yield_to_apps)));
         self.shell_job("shell-item", move || {
             let actual = item.verify().map_err(|e| e.to_string())?;
             launch_path(&actual.path, reveal)
