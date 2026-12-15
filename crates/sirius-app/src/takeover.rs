@@ -2,6 +2,8 @@
 //! A watchdog and two valid restore records must be ready before the UI STA
 //! confirms coverage again and authorizes changing Explorer's visibility.
 use super::*;
+use sirius_shell::TakeoverRequest;
+use std::time::Duration;
 
 type Prepared = Result<Option<Takeover>, String>;
 #[derive(Default)]
@@ -10,6 +12,8 @@ pub(super) struct Startup {
     pending: bool,
     manual: bool,
     armed: bool,
+    hide_after_cancel: bool,
+    deferred: Option<(Instant, TakeoverRequest)>,
     last_desktop_check: Option<Instant>,
     worker: Option<std::thread::JoinHandle<Prepared>>,
 }
@@ -35,12 +39,29 @@ impl Startup {
         true
     }
     pub fn preparing(&self) -> bool {
-        self.worker.is_some()
+        self.worker.is_some() || self.deferred.is_some()
     }
     pub fn cancel(&mut self) {
         self.pending = false;
         self.manual = false;
         self.armed = false;
+        self.hide_after_cancel = false;
+        self.deferred = None;
+    }
+    fn defer_shortcut(&mut self, request: TakeoverRequest, now: Instant) {
+        self.deferred = Some((now + Duration::from_secs(4), request));
+    }
+    fn shortcut_expired(&self, now: Instant) -> bool {
+        self.deferred
+            .as_ref()
+            .is_some_and(|(until, request)| now >= *until || request.cancelled())
+    }
+    fn toggle_during_preparation(&mut self) {
+        // A cancelled worker still owns its handles until Prepared arrives.
+        // Keep only the latest intent without blocking the UI on a join.
+        let hide = !self.pending && !self.hide_after_cancel;
+        self.cancel();
+        self.hide_after_cancel = hide;
     }
     fn arm(&mut self, ready: bool) -> bool {
         if self.enabled && self.pending && !self.armed && !self.preparing() && ready {
@@ -83,6 +104,20 @@ impl App {
     }
     pub(super) fn start_takeover(&mut self) {
         self.auto.armed = false;
+        if self.auto.deferred.is_some() {
+            if self.auto.shortcut_expired(Instant::now()) {
+                self.auto.cancel();
+                self.update_desktop_status();
+            } else if self.waiting_for_desktop() {
+                timer(self.owner, TIMER_AUTO, 120);
+            } else if self.can_start() && self.mapped() {
+                self.prepare_takeover(true);
+            } else {
+                self.auto.cancel();
+                self.update_desktop_status();
+            }
+            return;
+        }
         if !self.auto.pending || !self.can_start() || self.auto.preparing() {
             return;
         }
@@ -97,7 +132,11 @@ impl App {
         self.auto.pending = true;
         let root = self.root.join("recovery");
         let sink = self.sink.clone();
-        let result = Takeover::request(&root, !manual).and_then(|request| {
+        let request = match self.auto.deferred.take() {
+            Some((_, request)) => Ok(request),
+            None => Takeover::request(&root, !manual),
+        };
+        let result = request.and_then(|request| {
             std::thread::Builder::new()
                 .name("desktop-prepare".into())
                 .spawn(move || {
@@ -124,6 +163,10 @@ impl App {
     }
     pub(super) fn prepared(&mut self) {
         let result = self.auto.join();
+        if self.auto.hide_after_cancel {
+            drop(result);
+            return self.request_manual_takeover(false);
+        }
         let manual = self.auto.manual;
         let use_it = self.auto.pending
             && self.can_start()
@@ -133,7 +176,14 @@ impl App {
         if use_it {
             match result.and_then(|session| {
                 if let Some(mut t) = session {
-                    t.recheck()?;
+                    if let Err(reason) = t.recheck() {
+                        // The independent restore thread can win the race
+                        // between Prepared and its delivery to the UI.
+                        if t.cancelled() {
+                            return Ok(());
+                        }
+                        return Err(reason);
+                    }
                     self.takeover = Some(t);
                     timer(self.owner, TIMER_GUARD, 5000);
                 }
@@ -159,7 +209,7 @@ impl App {
     }
     pub(super) fn desktop_status(&self) -> &'static str {
         if self.takeover.is_some() {
-            sirius_i18n::t("已接管。正常退出时恢复原状态，手动恢复会关闭启动时接管。")
+            sirius_i18n::t("已接管。正常退出时恢复原状态。下方的恢复按钮还会关闭启动时接管。")
         } else if self.auto.preparing() {
             sirius_i18n::t("正在核对桌面状态并启动恢复守护进程。")
         } else if !self.auto.enabled {
@@ -177,7 +227,7 @@ impl App {
         } else if self.auto.pending {
             sirius_i18n::t("扫描完成，即将接管桌面图标。")
         } else {
-            sirius_i18n::t("本次未自动接管。请检查面板和守护进程后点击「立即接管」。")
+            sirius_i18n::t("未接管。按 Ctrl + Alt + R 可切换系统图标的显示和隐藏。")
         }
     }
     pub(super) fn update_desktop_status(&mut self) {
@@ -213,7 +263,57 @@ impl App {
         if self.takeover.is_some() || self.auto.preparing() {
             return self.manual_restore();
         }
+        self.request_manual_takeover(true);
+    }
+    pub(super) fn icon_shortcut(&mut self, result: Result<sirius_shell::IconShortcut, String>) {
+        self.cancel_drag();
+        match result {
+            Ok(sirius_shell::IconShortcut::Shown) => self.restore(),
+            Ok(sirius_shell::IconShortcut::RequestHide) => {
+                // Two presses can queue while a modal dialog blocks the UI.
+                // A still-live hide belongs to the preceding queued press.
+                if self.auto.deferred.is_some() {
+                    return self.restore();
+                }
+                if self.auto.preparing() {
+                    return self.auto.toggle_during_preparation();
+                }
+                if self.takeover.as_mut().is_some_and(Takeover::guarded) {
+                    return self.restore();
+                }
+                // Release cancelled handles before creating a new request.
+                if self.takeover.is_some() {
+                    self.restore();
+                }
+                self.request_manual_takeover(false);
+            }
+            Err(reason) => {
+                self.restore();
+                error(&reason);
+            }
+        }
+    }
+    fn waiting_for_desktop(&self) -> bool {
+        !self.desktop.unavailable
+            && self.guard.error().is_none()
+            && (!self.ready || self.guard.frozen())
+    }
+    fn request_manual_takeover(&mut self, ask: bool) {
         self.auto.cancel();
+        // Changing Explorer's icon visibility can itself broadcast a settings
+        // change. While the display samples settle, retain the next keystroke
+        // and its cancellation event, never permission to hide unconditionally.
+        if !ask && self.waiting_for_desktop() {
+            match Takeover::request(&self.root.join("recovery"), false) {
+                Ok(request) => {
+                    self.auto.defer_shortcut(request, Instant::now());
+                    timer(self.owner, TIMER_AUTO, 120);
+                    self.update_desktop_status();
+                }
+                Err(reason) => error(&reason),
+            }
+            return;
+        }
         if !sirius_platform::desktop_available() {
             return error(sirius_i18n::t(
                 "未检测到资源管理器桌面。已保留系统图标状态，请在桌面恢复后重试。",
@@ -224,9 +324,11 @@ impl App {
                 "请等待完整扫描、恢复全部有内容的面板，并确认托盘和恢复快捷键可用。",
             ));
         }
-        if confirm(sirius_i18n::t(
-            "现在由 Sirius 显示桌面文件并隐藏原生图标？\n\n按 Ctrl + Alt + R 可恢复并关闭自动接管。正常退出时恢复原状态，不移动文件。",
-        )) {
+        if !ask
+            || confirm(sirius_i18n::t(
+                "现在由 Sirius 显示桌面文件并隐藏原生图标？\n\n按 Ctrl + Alt + R 可切换系统图标的显示和隐藏，不影响启动设置。正常退出时恢复原状态，不移动文件。",
+            ))
+        {
             if self.can_start() && self.mapped() && !self.auto.preparing() {
                 self.prepare_takeover(true);
             } else {
@@ -239,6 +341,36 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shortcut_waits_for_display_samples_but_expires_and_can_be_cancelled() {
+        let root = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut startup = Startup::new(false, true);
+        startup.defer_shortcut(Takeover::request(root.path(), false).unwrap(), now);
+        assert!(startup.preparing() && !startup.arm(true));
+        assert!(!startup.shortcut_expired(now + Duration::from_secs(1)));
+        assert!(startup.shortcut_expired(now + Duration::from_secs(4)));
+        // The standalone recovery tool must be able to cancel this request
+        // even before any worker, watchdog or recovery record exists.
+        sirius_shell::recover_manually(root.path()).unwrap();
+        assert!(startup.shortcut_expired(now));
+        startup.cancel();
+        assert!(!startup.preparing());
+        assert!(!sirius_shell::recovery_pending(root.path()));
+    }
+    #[test]
+    fn rapid_shortcuts_cancel_and_requeue_without_reusing_the_prepared_session() {
+        let mut a = Startup::new(true, true);
+        a.toggle_during_preparation();
+        assert!(!a.pending && !a.hide_after_cancel);
+        a.toggle_during_preparation();
+        assert!(!a.pending && a.hide_after_cancel);
+        a.toggle_during_preparation();
+        assert!(!a.pending && !a.hide_after_cancel);
+        a.toggle_during_preparation();
+        a.cancel();
+        assert!(!a.pending && !a.hide_after_cancel && a.enabled);
+    }
     #[test]
     fn auto_is_single_shot_and_cancellable_even_before_first_scan() {
         let mut a = Startup::new(true, true);

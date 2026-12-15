@@ -269,7 +269,7 @@ fn shell_visibility(app: &mut App, hidden_id: Id) -> Result<(), String> {
             .all(|p| !p.renderer.hardware() && !p.shown),
         "隐藏时不应预分配 GPU 后端",
     )?;
-    // Exercise the broker leg of the recovery shortcut after rebuilding the
+    // Exercise the UI leg of the icon shortcut after rebuilding the
     // host. No global key registration or Shell visibility calls are needed.
     let recovery = app.root.join("recovery");
     check(
@@ -281,18 +281,22 @@ fn shell_visibility(app: &mut App, hidden_id: Id) -> Result<(), String> {
             && sirius_shell::auto_enabled(&recovery),
         "恢复快捷键回归只能在独立空恢复目录运行",
     )?;
-    let startup = std::mem::replace(&mut app.auto, takeover::Startup::new(true, true));
-    post(app.owner, WM_HOTKEY, 1, 0);
-    pump(app, wait, |a| !a.auto.enabled)?;
-    check(
-        !sirius_shell::auto_enabled(&recovery)
-            && !sirius_shell::recovery_pending(&recovery)
-            && app.takeover.is_none()
-            && !app.auto.preparing()
-            && app.hidden,
-        "重建后恢复热键应取消自动接管并保留面板显隐",
-    )?;
-    sirius_shell::set_auto(&recovery, true)?;
+    let startup = std::mem::take(&mut app.auto);
+    for enabled in [false, true] {
+        sirius_shell::set_auto(&recovery, enabled)?;
+        app.auto = takeover::Startup::new(!enabled, true);
+        app.sink
+            .icon_shortcut(Ok(sirius_shell::IconShortcut::Shown));
+        pump(app, wait, |a| a.auto.enabled == enabled)?;
+        check(
+            sirius_shell::auto_enabled(&recovery) == enabled
+                && !sirius_shell::recovery_pending(&recovery)
+                && app.takeover.is_none()
+                && !app.auto.preparing()
+                && app.hidden,
+            "重建后图标快捷键应保留启动接管设置和面板显隐",
+        )?;
+    }
     app.auto = startup;
     Ok(())
 }

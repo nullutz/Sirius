@@ -53,7 +53,8 @@ trait Visibility {
     fn hidden(&self) -> Result<bool, String>;
     fn set(&self, hidden: bool, _lock: &Arc<File>) -> Result<(), String>;
 }
-fn ensure(view: &impl Visibility, hidden: bool, lock: &Arc<File>) -> Result<(), String> {
+/// Returns the visibility flag observed before applying the requested change.
+fn ensure(view: &impl Visibility, hidden: bool, lock: &Arc<File>) -> Result<bool, String> {
     // The STA checks the Shell while querying it. Its answer can still be
     // queued when Explorer exits, even for a no-op recovery.
     let pid = view.shell_pid()?;
@@ -61,7 +62,8 @@ fn ensure(view: &impl Visibility, hidden: bool, lock: &Arc<File>) -> Result<(), 
     if view.shell_pid()? != pid {
         return Err(sirius_i18n::t("资源管理器已更换，请稍后重试").into());
     }
-    ensure_from(view, pid, current, hidden, lock)
+    ensure_from(view, pid, current, hidden, lock)?;
+    Ok(current)
 }
 
 fn ensure_from(
@@ -454,15 +456,7 @@ pub fn recover_manually(recovery_dir: &Path) -> Result<(), String> {
     request_restore(recovery_dir, &Explorer::default())
 }
 fn request_restore(root: &Path, view: &impl Visibility) -> Result<(), String> {
-    // Do not cancel a live takeover in another Windows logon session.
-    // The authoritative check runs again while holding the file lock.
-    let mut observed = None;
-    for copy in [path(root), backup(root)] {
-        if let Ok(Some(record)) = read_copy(&copy) {
-            check_desktop_session(&record.token)?;
-            observed = Some(record);
-        }
-    }
+    let observed = observed_session(root)?;
     // Manual takeover can start while automatic takeover is already off.
     // Interrupt the in-flight request even before its first record exists.
     cancel_takeover(root);
@@ -480,6 +474,61 @@ fn request_restore(root: &Path, view: &impl Visibility) -> Result<(), String> {
         )),
         (Err(p), Err(e)) => Err(sirius_i18n::tf!("未能保存共存偏好。\n{p}\n恢复失败。\n{e}")),
     }
+}
+
+fn observed_session(root: &Path) -> Result<Option<Record>, String> {
+    // Do not cancel a live takeover in another Windows logon session.
+    // The authoritative check runs again while holding the file lock.
+    let mut observed = None;
+    for copy in [path(root), backup(root)] {
+        if let Ok(Some(record)) = read_copy(&copy) {
+            check_desktop_session(&record.token)?;
+            observed = Some(record);
+        }
+    }
+    Ok(observed)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconShortcut {
+    Shown,
+    RequestHide,
+}
+
+/// Reveal on the independent shortcut thread even if the UI is blocked.
+/// Only the UI can authorize a hide after verifying coverage and recovery.
+pub fn desktop_icon_shortcut(root: &Path) -> Result<IconShortcut, String> {
+    icon_shortcut(root, &Explorer::default())
+}
+
+fn icon_shortcut(root: &Path, view: &impl Visibility) -> Result<IconShortcut, String> {
+    let observed = observed_session(root)?;
+    let interrupted = cancel_takeover(root);
+    let result = (|| {
+        let lock = lock_for(root, Duration::from_millis(900))?;
+        let record = read(root)?;
+        if let Some(record) = &record {
+            check_desktop_session(&record.token)?;
+        }
+        // Read Explorer itself. The user may have hidden the icons before
+        // starting Sirius, or revealed them from Windows during a takeover.
+        let was_hidden = ensure(view, false, &lock)?;
+        let preparing = interrupted && record.as_ref().is_none_or(|r| r.prepared);
+        if let Some(record) = record {
+            finish_restore(root, &record, Ok(()))?;
+        }
+        Ok(if was_hidden || preparing {
+            IconShortcut::Shown
+        } else {
+            IconShortcut::RequestHide
+        })
+    })();
+    if result.is_err()
+        && let Some(record) = observed
+    {
+        request_retry(&record.token);
+    }
+    result
 }
 
 // A manual reset event spans preparation, promotion and the active session.
@@ -504,12 +553,19 @@ fn cancellation(root: &Path) -> Result<OwnedHandle, String> {
     }
 }
 
-fn cancel_takeover(root: &Path) {
+fn cancel_takeover(root: &Path) -> bool {
     unsafe {
-        if let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, &cancel_name(root)) {
-            let _handle = OwnedHandle::from_raw_handle(event.0);
+        if let Ok(event) = OpenEventW(
+            EVENT_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE,
+            false,
+            &cancel_name(root),
+        ) {
+            let handle = OwnedHandle::from_raw_handle(event.0);
+            let active = !cancelled(&handle);
             let _ = SetEvent(event);
+            return active;
         }
+        false
     }
 }
 
@@ -612,6 +668,10 @@ pub struct TakeoverRequest {
     cancel: OwnedHandle,
 }
 impl TakeoverRequest {
+    pub fn cancelled(&self) -> bool {
+        cancelled(&self.cancel)
+    }
+
     pub fn prepare(self, all_scanned_and_mapped: bool) -> Result<Option<Takeover>, String> {
         Takeover::prepare(
             &self.root,
@@ -731,11 +791,16 @@ impl Takeover {
         }))
     }
 
+    /// Distinguish an explicit cancellation from a failed hide.
+    pub fn cancelled(&self) -> bool {
+        cancelled(&self.cancel)
+    }
+
     /// Detect a terminated watchdog or an out-of-band restore without calling
     /// Explorer or re-applying the hidden flag during idle periods.
     pub fn guarded(&mut self) -> bool {
         !self.visibility_restored
-            && !cancelled(&self.cancel)
+            && !self.cancelled()
             && matches!(self.guard.try_wait(), Ok(None))
             && (!self.automatic || auto_enabled(&self.root))
             && missing(&completed(&self.root))
@@ -1050,7 +1115,7 @@ mod tests {
             OleInitialize(None).unwrap();
             let result = Explorer::default().hidden();
             OleUninitialize();
-            result.unwrap();
+            eprintln!("Explorer desktop icons hidden: {}", result.unwrap());
         }
     }
 
@@ -1684,6 +1749,7 @@ mod tests {
         drop(local);
         assert!(restore_if(root, None, &view).is_err());
         assert!(request_restore(root, &view).is_err());
+        assert!(icon_shortcut(root, &view).is_err());
         assert_eq!(view.calls.get(), 0);
         assert!(auto_enabled(root));
         assert_eq!(read(root).unwrap(), Some(record));
@@ -1855,6 +1921,105 @@ mod tests {
             token: "current".into(),
             was_hidden: false,
         }
+    }
+
+    #[test]
+    fn icon_shortcut_round_trips_both_initial_states_without_changing_startup() {
+        for automatic in [false, true] {
+            for hidden in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path();
+                set_auto(root, automatic).unwrap();
+                let view = Mock::default();
+                view.hidden.set(hidden);
+                for next_hidden in [!hidden, hidden] {
+                    let before = view.calls.get();
+                    let action = icon_shortcut(root, &view).unwrap();
+                    if next_hidden {
+                        assert_eq!(action, IconShortcut::RequestHide);
+                        assert_eq!(view.calls.get(), before);
+                        assert!(!view.hidden.get() && !recovery_pending(root));
+                        // Simulate the UI authorizing a guarded manual takeover.
+                        write(
+                            root,
+                            &Record {
+                                prepared: true,
+                                ..sample_record()
+                            },
+                        )
+                        .unwrap();
+                        let mut applied = false;
+                        assert!(
+                            apply_if_current(
+                                root,
+                                "current",
+                                false,
+                                &mut applied,
+                                &mut 0,
+                                live_process(),
+                                &view,
+                            )
+                            .unwrap()
+                        );
+                        assert!(applied);
+                    } else {
+                        assert_eq!(action, IconShortcut::Shown);
+                    }
+                    assert_eq!(view.calls.get(), before + 1);
+                    assert_eq!(view.hidden.get(), next_hidden);
+                    assert_eq!(recovery_pending(root), next_hidden);
+                    assert_eq!(auto_enabled(root), automatic);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn icon_shortcut_cancels_preparation_without_losing_the_next_press() {
+        for prepared in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let view = Mock::default();
+            let request = Takeover::request(root, false).unwrap();
+            if prepared {
+                write(
+                    root,
+                    &Record {
+                        prepared: true,
+                        ..sample_record()
+                    },
+                )
+                .unwrap();
+            }
+            assert_eq!(icon_shortcut(root, &view).unwrap(), IconShortcut::Shown);
+            assert!(cancelled(&request.cancel));
+            assert!(!recovery_pending(root));
+            assert_eq!(
+                icon_shortcut(root, &view).unwrap(),
+                IconShortcut::RequestHide
+            );
+            assert!(auto_enabled(root));
+            assert_eq!(view.calls.get(), 0);
+        }
+    }
+
+    #[test]
+    fn icon_shortcut_reveals_preexisting_hidden_icons_and_retains_failed_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let view = Mock::default();
+        let record = Record {
+            prepared: true,
+            was_hidden: true,
+            ..sample_record()
+        };
+        write(root, &record).unwrap();
+        view.hidden.set(true);
+        view.fail.set(true);
+        assert!(icon_shortcut(root, &view).is_err());
+        assert!(view.hidden.get() && recovery_pending(root) && auto_enabled(root));
+        assert_eq!(icon_shortcut(root, &view).unwrap(), IconShortcut::Shown);
+        assert!(!view.hidden.get() && !recovery_pending(root) && auto_enabled(root));
     }
 
     #[test]

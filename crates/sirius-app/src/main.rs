@@ -790,10 +790,6 @@ impl App {
                     self.cancel_drag();
                     self.next_workspace();
                 }
-                WM_HOTKEY if w == 1 => {
-                    self.cancel_drag();
-                    self.manual_restore();
-                }
                 WM_HOTKEY if w == 2 => self.command(1),
                 LOWER_PANELS => self.yield_to_apps(),
                 DESKTOP_RETURN if !self.hidden && !self.diagnostic => {
@@ -1132,7 +1128,7 @@ fn start() -> Result<(), String> {
     let token = owner as isize;
     let icons = Icons::start(move || post(token as _, ICONS, 0, 0));
     let writer = Writer::new(store, sink.clone());
-    let restore_key = safety::RestoreKey::start(owner, root.join("recovery"));
+    let restore_key = safety::RestoreKey::start(sink.clone(), root.join("recovery"));
     let toggle_key = unsafe {
         RegisterHotKey(
             owner,
