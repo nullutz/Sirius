@@ -6,7 +6,7 @@
 
 Sirius Workspace organise votre bureau Windows 11 x64 en panneaux. Chaque espace de travail a sa propre disposition et un raccourci permet de passer de l’un à l’autre. Vous pouvez par exemple réserver un espace aux fichiers d’un projet et partager un panneau d’outils entre tous vos espaces. Regrouper, trier ou épingler des icônes laisse les fichiers à leur emplacement d’origine.
 
-> **Icônes du bureau** · Au premier lancement, Sirius tente de masquer les icônes du bureau Windows pour afficher vos fichiers et dossiers dans des panneaux. Windows masque aussi les icônes système comme la Corbeille. Appuyez sur **Ctrl + Alt + R** pour rétablir la visibilité initiale des icônes et désactiver la prise en charge automatique du bureau au démarrage.
+> **Icônes du bureau** · Au premier lancement, Sirius tente de masquer les icônes du bureau Windows pour afficher vos fichiers et dossiers dans des panneaux. Windows masque aussi les icônes système comme la Corbeille. Appuyez sur **Ctrl + Alt + R** pour afficher ou masquer les icônes Windows pendant cette session. Pour désactiver la prise en charge automatique au démarrage, utilisez le menu de la zone de notification.
 
 ## Premiers pas
 

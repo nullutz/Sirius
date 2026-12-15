@@ -6,7 +6,7 @@
 
 Mit Sirius Workspace ordnest du die Symbole auf deinem Windows-11-Desktop (x64) in Bereichen an. Jeder Arbeitsbereich hat sein eigenes Layout. So kannst du Projektdateien nur bei der Arbeit anzeigen und eine Gruppe mit häufig genutzten Werkzeugen in allen Arbeitsbereichen teilen. Beim Gruppieren, Sortieren und Anheften bleiben die Dateien an ihrem Speicherort.
 
-> **Desktopsymbole** · Beim ersten Start versucht Sirius, die Windows-Desktopsymbole auszublenden und Dateien und Ordner in eigenen Bereichen anzuzeigen. Dabei blendet Windows auch Systemsymbole wie den Papierkorb aus. Mit **Strg + Alt + R** stellst du den vorherigen Zustand wieder her und deaktivierst die automatische Übernahme beim Start.
+> **Desktopsymbole** · Beim ersten Start versucht Sirius, die Windows-Desktopsymbole auszublenden und Dateien und Ordner in eigenen Bereichen anzuzeigen. Dabei blendet Windows auch Systemsymbole wie den Papierkorb aus. Mit **Strg + Alt + R** blendest du die Windows-Symbole für diese Sitzung ein oder aus. Die automatische Übernahme beim Start kannst du im Menü des Sirius-Symbols im Infobereich deaktivieren.
 
 ## Erste Schritte
 

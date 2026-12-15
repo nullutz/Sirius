@@ -6,7 +6,7 @@
 
 Sirius Workspace organiza los iconos del escritorio de Windows 11 x64 en paneles. Guarda un diseño para cada espacio de trabajo y cambia de uno a otro con un atajo de teclado. Por ejemplo, puedes mostrar los archivos de un proyecto solo en el espacio de trabajo de la oficina y compartir un panel de herramientas en todos los espacios. Al agrupar, ordenar o fijar iconos, los archivos se quedan en su ubicación original.
 
-> **Iconos del escritorio** · Al iniciarse por primera vez, Sirius intenta ocultar los iconos de Windows y mostrar los archivos y carpetas en paneles. Windows también oculta los iconos del sistema, como la Papelera de reciclaje. Pulsa **Ctrl + Alt + R** para recuperar la visibilidad anterior y desactivar la gestión automática de los iconos al iniciar Sirius.
+> **Iconos del escritorio** · Al iniciarse por primera vez, Sirius intenta ocultar los iconos de Windows y mostrar los archivos y carpetas en paneles. Windows también oculta los iconos del sistema, como la Papelera de reciclaje. Pulsa **Ctrl + Alt + R** para mostrar u ocultar los iconos de Windows durante esta sesión. Para desactivar la gestión automática al iniciar Sirius, usa el menú del área de notificación.
 
 ## Primeros pasos
 

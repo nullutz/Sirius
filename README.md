@@ -6,7 +6,7 @@
 
 Sirius Workspace organizes your Windows 11 x64 desktop into panels. Give each workspace its own layout and switch between them with a shortcut. For example, keep project files in a work layout and share a tools panel across every workspace. Grouping, sorting and pinning icons leave the files in place.
 
-> **Desktop icons** · On first launch, Sirius tries to hide native desktop icons and show your files and folders in panels. Windows also hides system icons such as the Recycle Bin. Press **Ctrl + Alt + R** to restore the previous icon visibility and disable automatic takeover at startup.
+> **Desktop icons** · On first launch, Sirius tries to hide native desktop icons and show your files and folders in panels. Windows also hides system icons such as the Recycle Bin. Press **Ctrl + Alt + R** to show or hide Windows icons for this session. To turn off automatic takeover at startup, use the tray menu.
 
 ## Get started
 
