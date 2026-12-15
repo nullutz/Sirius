@@ -9,6 +9,9 @@ use std::{
 };
 use windows_sys::core::w;
 
+#[cfg(test)]
+mod window_tests;
+
 pub struct ResultRow {
     text: String,
     key: String,
@@ -298,23 +301,23 @@ impl App {
             s.refresh();
         }
     }
-    pub fn search_event(&mut self, m: u32, w: usize) {
+    pub fn search_event(&mut self, m: u32, w: usize, l: isize) {
         let Some(s) = &mut self.search else { return };
-        let cmd = w & 65535;
-        let code = (w >> 16) as u32;
-        if m == WM_CLOSE || cmd == 2 {
+        // Only WM_COMMAND carries a dialog ID. Focus handles, mouse flags
+        // and timer IDs can all have IDCANCEL in their low word.
+        if m == WM_CLOSE || (m == WM_COMMAND && w == IDCANCEL as usize && l == 0) {
             self.search = None;
             return;
         }
         if m != WM_COMMAND {
             return;
         }
-        if cmd == 101 && code == EN_CHANGE {
-            s.refresh();
-            return;
-        }
-        if !(cmd == 1 || cmd == 102 && code == LBN_DBLCLK) {
-            return;
+        let source = l as HWND;
+        match (w as u16, (w >> 16) as u32) {
+            (101, EN_CHANGE) if source == s.input => return s.refresh(),
+            (102, LBN_DBLCLK) if source == s.list => {}
+            (1, BN_CLICKED) if l == 0 || source == unsafe { GetDlgItem(s.form.h, IDOK) } => {}
+            _ => return,
         }
         let i = unsafe { SendMessageW(s.list, LB_GETCURSEL, 0, 0) } as usize;
         let Some(&row) = s.hits.get(i) else { return };

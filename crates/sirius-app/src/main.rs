@@ -819,7 +819,7 @@ impl App {
                 _ => {}
             }
         } else if self.search.as_ref().is_some_and(|s| s.form.h == h) {
-            self.search_event(m, w);
+            self.search_event(m, w, l);
         } else if self.settings.as_ref().is_some_and(|s| s.h == h) {
             match m {
                 WM_COMMAND | WM_HSCROLL => self.setting_event(m, w, l),
