@@ -73,6 +73,8 @@ struct App {
     hotkey: bool,
     toggle_key: bool,
     takeover: takeover::ActiveTakeover,
+    takeover_changed_at: Option<Instant>,
+    desktop_watch: Option<desktop_return::Watch>,
     session_end: Option<win::SessionEndGuard>,
     taskbar: u32,
     shell_refresh: bool,
@@ -98,6 +100,7 @@ const TIMER_GUARD: usize = 6;
 const TIMER_RETURN: usize = 7;
 const TIMER_SETTLED: usize = 8;
 const TIMER_MENU: usize = 9;
+const TIMER_DESKTOP_REFRESH: usize = 10;
 
 impl App {
     fn change_language(&mut self, preference: Option<sirius_i18n::Language>) {
@@ -636,6 +639,7 @@ impl App {
             KillTimer(self.owner, TIMER_GUARD);
         }
         let result = if let Some(mut takeover) = self.takeover.take() {
+            self.takeover_changed_at = Some(Instant::now());
             takeover.restore()
         } else if self.auto.preparing() {
             Ok(())
@@ -791,6 +795,7 @@ impl App {
                     error(&e);
                 }
             }
+            TIMER_DESKTOP_REFRESH => self.refresh(),
             _ => {}
         }
     }
@@ -822,6 +827,9 @@ impl App {
         if m == self.taskbar && h == self.owner {
             self.tray_ok = false;
             self.shell_refresh = true;
+            if let Some(watch) = &mut self.desktop_watch {
+                watch.reattach_refresh();
+            }
             let _ = self.index.send(Request::CheckDesktop);
             if let Some(tray) = &self.tray {
                 tray.register();
@@ -845,6 +853,16 @@ impl App {
                     // Shell animations can change Z order again after activation.
                     timer(self.owner, TIMER_RETURN, 45);
                     timer(self.owner, TIMER_SETTLED, 380);
+                }
+                DESKTOP_REFRESH if !self.diagnostic => {
+                    if self
+                        .takeover_changed_at
+                        .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(600))
+                    {
+                        // Coalesce Explorer's multi-event column/list rebuild during
+                        // Windows Desktop right-click -> Refresh into one full refresh.
+                        timer(self.owner, TIMER_DESKTOP_REFRESH, 250);
+                    }
                 }
                 WM_TIMER => self.on_timer(w),
                 WM_CLOSE => self.command(10),
@@ -974,15 +992,15 @@ impl App {
         false
     }
     fn run(mut self) -> Result<(), String> {
-        let watch = desktop_return::Watch::start(self.owner);
-        if watch.is_none() {
+        self.desktop_watch = desktop_return::Watch::start(self.owner);
+        if self.desktop_watch.is_none() {
             self.writer.send(Disk::Log(
                 "desktop_watch_unavailable",
                 serde_json::json!({}),
             ));
         }
         self.message_loop();
-        drop(watch);
+        self.desktop_watch = None;
         self.shutdown()
     }
     fn message_loop(&mut self) {
@@ -1255,6 +1273,8 @@ fn start() -> Result<(), String> {
         hotkey,
         toggle_key,
         takeover: Default::default(),
+        takeover_changed_at: None,
+        desktop_watch: None,
         session_end: None,
         taskbar,
         shell_refresh: false,

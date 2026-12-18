@@ -1,4 +1,4 @@
-# Sirius Workspace 2.6.2.23
+# Sirius Workspace 2.6.3.24
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · **Deutsch** · [Español](README.es.md) · [العربية](README.ar.md)
 

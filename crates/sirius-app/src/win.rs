@@ -32,6 +32,7 @@ pub const DESKTOP_RETURN: u32 = WM_APP + 6;
 pub const FORWARD: u32 = WM_APP + 7;
 pub const WHEEL_PAINT: u32 = WM_APP + 8;
 pub const LOWER_PANELS: u32 = WM_APP + 9;
+pub const DESKTOP_REFRESH: u32 = WM_APP + 10;
 pub const OWNER: *const u16 = w!("SiriusWorkspace.Broker.v1");
 pub const PANEL: *const u16 = w!("SiriusWorkspace.Panel.v1");
 pub const DRAG_IMAGE: *const u16 = w!("SiriusWorkspace.DragImage.v1");
@@ -197,6 +198,18 @@ fn wm_endsession_runs_cleanup_synchronously_before_returning() {
     reopened.close().unwrap();
 }
 
+#[test]
+fn desktop_refresh_messages_coalesce_in_queue() {
+    while pop().is_some() {}
+    let owner: HWND = std::ptr::without_provenance_mut(300);
+    for _ in 0..4 {
+        assert_eq!(unsafe { wnd(owner, DESKTOP_REFRESH, 0, 0) }, 0);
+    }
+    let first = pop().expect("queued desktop refresh");
+    assert_eq!((first.0, first.1), (owner, DESKTOP_REFRESH));
+    assert!(pop().is_none(), "consecutive DESKTOP_REFRESH must coalesce");
+}
+
 struct SessionEnd {
     task: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     done: AtomicBool,
@@ -285,6 +298,7 @@ pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) ->
             | ICONS
             | DESKTOP_RETURN
             | LOWER_PANELS
+            | DESKTOP_REFRESH
             | FORWARD
             | WAKE
             | 0xC000..=0xFFFF => {}
@@ -302,7 +316,7 @@ pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) ->
             _ => return DefWindowProcW(h, m, w, l),
         }
         QUEUE.with_borrow_mut(|q| {
-            if matches!(m, WM_MOUSEMOVE | ICONS | WM_PAINT | WAKE)
+            if matches!(m, WM_MOUSEMOVE | ICONS | WM_PAINT | WAKE | DESKTOP_REFRESH)
                 && q.back().is_some_and(|e| e.0 == h && e.1 == m)
             {
                 q.pop_back();
