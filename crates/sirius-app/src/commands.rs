@@ -366,7 +366,14 @@ impl App {
             _ => {}
         }
     }
-    fn refresh(&self) {
+    pub(super) fn refresh(&mut self) {
+        self.icons.invalidate();
+        for panel in self.panels.values_mut() {
+            panel.icon_updates.clear();
+            if panel.shown && !panel.failed {
+                repaint(panel.h);
+            }
+        }
         let _ = self.index.send(Request::Refresh);
     }
     pub fn visibility(&mut self, id: Id, show: bool) {

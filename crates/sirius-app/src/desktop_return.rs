@@ -13,6 +13,30 @@ thread_local! {
 pub(super) struct Watch {
     foreground: HWINEVENTHOOK,
     shown: HWINEVENTHOOK,
+    refresh: HWINEVENTHOOK,
+}
+
+fn hook_desktop_refresh() -> HWINEVENTHOOK {
+    let view = sirius_platform::probe_host().def_view as HWND;
+    if view.is_null() {
+        return std::ptr::null_mut();
+    }
+    let mut explorer_pid = 0;
+    let thread = unsafe { GetWindowThreadProcessId(view, &mut explorer_pid) };
+    if explorer_pid == 0 || thread == 0 {
+        return std::ptr::null_mut();
+    }
+    unsafe {
+        SetWinEventHook(
+            EVENT_OBJECT_REORDER,
+            EVENT_OBJECT_REORDER,
+            NONE,
+            Some(desktop_reordered),
+            explorer_pid,
+            thread,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+    }
 }
 
 impl Watch {
@@ -38,8 +62,25 @@ impl Watch {
         // A background launch may show a window without ever activating it.
         // Keep foreground recovery working even if this optional hook fails.
         let shown = hook(EVENT_OBJECT_SHOW);
+        // Observe Windows Desktop right-click -> Refresh (and desktop F5) on
+        // Explorer's own SHELLDLL_DefView thread only, without polling.
+        let refresh = hook_desktop_refresh();
         BROKER.set(owner);
-        Some(Self { foreground, shown })
+        Some(Self {
+            foreground,
+            shown,
+            refresh,
+        })
+    }
+
+    /// Re-attach the desktop refresh hook after Explorer restarts (TaskbarCreated).
+    pub(super) fn reattach_refresh(&mut self) {
+        if !self.refresh.is_null() {
+            unsafe {
+                UnhookWinEvent(self.refresh);
+            }
+        }
+        self.refresh = hook_desktop_refresh();
     }
 }
 
@@ -51,7 +92,34 @@ impl Drop for Watch {
             if !self.shown.is_null() {
                 UnhookWinEvent(self.shown);
             }
+            if !self.refresh.is_null() {
+                UnhookWinEvent(self.refresh);
+            }
         }
+    }
+}
+
+unsafe extern "system" fn desktop_reordered(
+    _: HWINEVENTHOOK,
+    _: u32,
+    h: HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    _: u32,
+) {
+    let owner = BROKER.get();
+    if owner.is_null() || h.is_null() || object != OBJID_CLIENT || child != CHILDID_SELF as i32 {
+        return;
+    }
+    let shell = unsafe { GetShellWindow() };
+    let explorer = if shell.is_null() { 0 } else { pid(shell) };
+    if explorer == 0 || pid(h) != explorer || !class_is(h, "SysListView32") {
+        return;
+    }
+    let parent = unsafe { GetAncestor(h, GA_PARENT) };
+    if !parent.is_null() && pid(parent) == explorer && class_is(parent, "SHELLDLL_DefView") {
+        post(owner, DESKTOP_REFRESH, 0, 0);
     }
 }
 

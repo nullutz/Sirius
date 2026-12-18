@@ -101,10 +101,11 @@ impl Workspace {
         let apply = |panels: &mut [Panel], pins: &mut [Pin]| -> bool {
             let mut changed_order = false;
             for (old, new) in replacements {
+                let old_pk = crate::model::path_key(&old.path);
                 let old_key = crate::model::item_key(old);
                 let new_key = crate::model::item_key(new);
                 for pin in pins.iter_mut() {
-                    if pin.item.path == old.path
+                    if crate::model::path_key(&pin.item.path) == old_pk
                         && pin.item.is_dir == old.is_dir
                         && pin.item.id == old.id
                     {
@@ -122,7 +123,7 @@ impl Workspace {
         for space in self.spaces.others.values_mut() {
             let affected = space.pins.iter().any(|pin| {
                 replacements.iter().any(|(old, _)| {
-                    pin.item.path == old.path
+                    crate::model::path_key(&pin.item.path) == crate::model::path_key(&old.path)
                         && pin.item.is_dir == old.is_dir
                         && pin.item.id == old.id
                 })

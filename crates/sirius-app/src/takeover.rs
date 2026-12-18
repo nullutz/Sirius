@@ -267,6 +267,7 @@ impl App {
                         return Err(reason);
                     }
                     self.auto.active_manual = manual;
+                    self.takeover_changed_at = Some(Instant::now());
                     self.takeover.replace(t);
                     timer(self.owner, TIMER_GUARD, 5000);
                 }

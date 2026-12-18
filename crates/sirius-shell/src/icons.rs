@@ -191,6 +191,16 @@ impl Icons {
             .map(|c| (c.bytes, c.previews.len(), c.pending.len()))
             .unwrap_or_default()
     }
+    /// Drop cached icons so the next paint re-queries Shell thumbnails/icons
+    /// (for example after an explicit desktop refresh or in-place app update).
+    pub fn invalidate(&self) {
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.images.clear();
+            cache.previews.clear();
+            cache.bytes = 0;
+            cache.pending.clear();
+        }
+    }
     pub fn start(notify: impl Fn() + Send + 'static) -> Self {
         let (requests, rx) = mpsc::sync_channel::<Key>(256);
         let mut initial = Cache::new();

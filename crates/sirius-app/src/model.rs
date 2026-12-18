@@ -4,6 +4,7 @@ use sirius_core::{Layouts, Monitor, Rect, Topology};
 use sirius_index::{Category, Entry, Rule, Rules, builtin};
 use sirius_storage::Validate;
 mod placement;
+mod shortcut;
 pub(crate) use placement::{Insertion, key as item_key};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -451,6 +452,10 @@ fn group_rect(screen: &Monitor, anchor: Rect, occupied: &[Rect]) -> Rect {
         .unwrap_or(work)
 }
 
+pub(crate) fn path_key(path: &std::path::Path) -> String {
+    path.to_string_lossy().to_lowercase()
+}
+
 fn valid_path(path: &std::path::Path) -> bool {
     use std::path::{Component, Prefix};
     path.is_absolute()
@@ -568,13 +573,15 @@ impl Session {
             .live
             .pins
             .iter()
-            .zip(&pins)
-            .filter_map(|(old, new)| {
+            .filter_map(|old| {
                 let id = old.item.id.as_deref()?;
                 (!old.item.path_bound
-                    && new.item.path_bound
-                    && old.item.path == new.item.path
-                    && new.item.id.as_deref() == Some(id))
+                    && pins.iter().any(|new| {
+                        new.panel == old.panel
+                            && new.item.path_bound
+                            && new.item.path == old.item.path
+                            && new.item.id.as_deref() == Some(id)
+                    }))
                 .then_some((old.item.path.as_path(), id))
             })
             .collect::<BTreeSet<_>>();
@@ -582,16 +589,18 @@ impl Session {
             .live
             .pins
             .iter()
-            .zip(&pins)
-            .filter_map(|(old, new)| {
+            .filter_map(|old| {
                 let id = old.item.id.as_ref()?;
-                (old.item.path != new.item.path && new.item.id.as_ref() == Some(id)).then(|| {
-                    sirius_automation::Relocation {
-                        source: old.item.path.clone(),
-                        target: new.item.path.clone(),
-                        old_id: id.clone(),
-                        new_id: id.clone(),
-                    }
+                let new = pins.iter().find(|new| {
+                    new.panel == old.panel
+                        && new.item.id.as_ref() == Some(id)
+                        && new.item.path != old.item.path
+                })?;
+                Some(sirius_automation::Relocation {
+                    source: old.item.path.clone(),
+                    target: new.item.path.clone(),
+                    old_id: id.clone(),
+                    new_id: id.clone(),
                 })
             })
             .collect();
@@ -599,19 +608,34 @@ impl Session {
             .live
             .pins
             .iter()
-            .zip(&pins)
-            .filter_map(|(old, new)| {
-                (old.item.path == new.item.path
-                    && old.item.is_dir == new.item.is_dir
-                    && old.item.id.is_some()
-                    && new.item.id.is_some()
-                    && old.item.id != new.item.id)
-                    .then(|| (old.item.clone(), new.item.clone()))
+            .filter_map(|old| {
+                let old_id = old.item.id.as_ref()?;
+                if pins
+                    .iter()
+                    .any(|new| new.panel == old.panel && new.item.id.as_ref() == Some(old_id))
+                {
+                    return None;
+                }
+                let old_pk = path_key(&old.item.path);
+                let old_sk = shortcut::shortcut_name_key(&old.item);
+                let new = pins.iter().find(|new| {
+                    new.panel == old.panel
+                        && new.item.is_dir == old.item.is_dir
+                        && new.item.id.is_some()
+                        && new.item.id.as_ref() != Some(old_id)
+                        && (path_key(&new.item.path) == old_pk
+                            || (old_sk.is_some()
+                                && shortcut::shortcut_name_key(&new.item) == old_sk))
+                })?;
+                Some((old.item.clone(), new.item.clone()))
             })
             .collect();
         let roots_changed = changes
             .iter()
-            .any(|c| c.source.parent() != c.target.parent());
+            .any(|c| c.source.parent() != c.target.parent())
+            || replaced
+                .iter()
+                .any(|(old, new)| old.path.parent() != new.path.parent());
         let mut next = (*self.live).clone();
         if !changes.is_empty() {
             next.relocate(&changes);
@@ -740,35 +764,111 @@ pub fn classify(
             _ => {}
         }
     }
+    let desktop_keys: std::collections::HashSet<String> =
+        desktop.iter().map(|root| path_key(root)).collect();
+    let is_desktop_path = |path: &std::path::Path| {
+        path.parent()
+            .is_some_and(|dir| desktop_keys.contains(&path_key(dir)))
+    };
+    // Index desktop shortcuts by lowercase filename; only read shortcut target
+    // bytes when a same-name collision actually occurs across desktop roots.
+    let mut shortcuts_by_name: HashMap<String, Vec<(usize, &Arc<Entry>)>> = HashMap::new();
+    for (root_idx, root) in desktop.iter().enumerate() {
+        for e in files.get(root).into_iter().flatten() {
+            if let Some(sk) = shortcut::shortcut_name_key(e) {
+                shortcuts_by_name.entry(sk).or_default().push((root_idx, e));
+            }
+        }
+    }
+    let mut shortcut_targets: HashMap<String, Option<shortcut::TargetKey>> = HashMap::new();
+    let mut target_for = |e: &Entry| -> Option<shortcut::TargetKey> {
+        let pk = path_key(&e.path);
+        shortcut_targets
+            .entry(pk)
+            .or_insert_with(|| shortcut::target_key(e))
+            .clone()
+    };
+    // For same-name shortcuts pointing to the exact same target across User and
+    // Public Desktop, pick one canonical winner (newest modified, User on tie).
+    let mut duplicate_shortcut_winners: HashMap<(String, shortcut::TargetKey), String> =
+        HashMap::new();
+    for (sk, group) in &shortcuts_by_name {
+        if group.len() < 2 {
+            continue;
+        }
+        let mut best_by_target: HashMap<shortcut::TargetKey, (u64, usize, String)> = HashMap::new();
+        for &(root_idx, e) in group {
+            let Some(target) = target_for(e) else {
+                continue;
+            };
+            let pk = path_key(&e.path);
+            best_by_target
+                .entry(target)
+                .and_modify(|(best_mod, best_idx, best_pk)| {
+                    if e.modified > *best_mod
+                        || (e.modified == *best_mod && root_idx < *best_idx)
+                    {
+                        *best_mod = e.modified;
+                        *best_idx = root_idx;
+                        *best_pk = pk.clone();
+                    }
+                })
+                .or_insert((e.modified, root_idx, pk));
+        }
+        for (target, (_, _, winner_pk)) in best_by_target {
+            duplicate_shortcut_winners.insert((sk.clone(), target), winner_pk);
+        }
+    }
     let mut paths = HashMap::new();
     let mut ids = HashMap::new();
     let mut reserved = std::collections::HashSet::new();
     let mut unique = std::collections::HashSet::new();
     let mut ambiguous = std::collections::HashSet::new();
     for p in &s.pins {
-        reserved.insert(&p.item.path);
+        reserved.insert(path_key(&p.item.path));
         if let Some(id) = p.item.id.as_ref()
             && !unique.insert(id)
         {
             ambiguous.insert(id);
         }
     }
-    let mut peer_paths = None;
+    let mut peer_paths: Option<std::collections::HashSet<String>> = None;
     // Avoid allocating lookup tables for every desktop item unless needed.
     for e in files.values().flatten() {
         if s.pins.is_empty() {
             break;
         }
-        paths.insert(&e.path, e);
+        paths.insert(path_key(&e.path), e);
         if let Some(id) = &e.id {
             ids.entry(id).and_modify(|v| *v = None).or_insert(Some(e));
         }
     }
-    let mut claimed = BTreeSet::new();
+    let mut claimed = std::collections::HashSet::new();
+    let mut claimed_ids = std::collections::HashSet::new();
+    let mut claimed_shortcut_targets: std::collections::HashSet<(String, shortcut::TargetKey)> =
+        std::collections::HashSet::new();
+    let mut seen_pin_paths = std::collections::HashSet::new();
     let mut updated = vec![];
     for pin in &s.pins {
+        let pk = path_key(&pin.item.path);
+        let pin_is_desktop = is_desktop_path(&pin.item.path);
+        let pin_shortcut = pin_is_desktop
+            .then(|| shortcut::shortcut_name_key(&pin.item))
+            .flatten();
+        // Drop duplicate/conflicting pins that normalize to an already-handled path.
+        if !seen_pin_paths.insert(pk.clone()) {
+            continue;
+        }
+        if identities_ready
+            && let Some(sk) = pin_shortcut.as_ref()
+            && let Some(live_at_path) = paths.get(&pk).copied()
+            && let Some(target) = target_for(live_at_path)
+            && claimed_shortcut_targets.contains(&(sk.clone(), target))
+        {
+            continue;
+        }
         let found = paths
-            .get(&pin.item.path)
+            .get(&pk)
             .copied()
             .filter(|e| {
                 pin.item.is_dir == e.is_dir
@@ -784,15 +884,22 @@ pub fn classify(
                 }
                 let id = pin.item.id.as_ref()?;
                 let candidate = ids.get(id).copied().flatten()?;
+                let cand_pk = path_key(&candidate.path);
                 // Do not let two missing hard links claim one remaining
                 // name, or let a rename take another pin's destination.
                 if candidate.is_dir != pin.item.is_dir
                     || ambiguous.contains(id)
-                    || reserved.contains(&candidate.path)
+                    || reserved.contains(&cand_pk)
+                    || claimed.contains(&cand_pk)
                     || (s.spaces.shared.contains(&pin.panel)
                         && peer_paths
-                            .get_or_insert_with(|| s.peer_pin_paths())
-                            .contains(&candidate.path))
+                            .get_or_insert_with(|| {
+                                s.peer_pin_paths()
+                                    .into_iter()
+                                    .map(|p| path_key(&p))
+                                    .collect()
+                            })
+                            .contains(&cand_pk))
                 {
                     return None;
                 }
@@ -800,9 +907,8 @@ pub fn classify(
             })
             .or_else(|| {
                 // Software updaters and atomic-save editors replace a file at
-                // the exact same path with a new NTFS file ID. Rebind the pin
-                // once the complete index confirms the old file ID is gone and
-                // a same-type replacement occupies that path.
+                // the exact same path with a new NTFS file ID (or new casing).
+                // Rebind once the complete index confirms the old ID is gone.
                 if !identities_ready {
                     return None;
                 }
@@ -810,27 +916,84 @@ pub fn classify(
                 if ids.contains_key(old_id) {
                     return None;
                 }
-                let candidate = paths.get(&pin.item.path).copied()?;
+                let candidate = paths.get(&pk).copied()?;
                 let new_id = candidate.id.as_ref()?;
-                if candidate.is_dir != pin.item.is_dir || unique.contains(new_id) {
+                if candidate.is_dir != pin.item.is_dir
+                    || unique.contains(new_id)
+                    || claimed_ids.contains(new_id)
+                {
+                    return None;
+                }
+                Some(candidate)
+            })
+            .or_else(|| {
+                // An installer update can move a desktop shortcut between User
+                // Desktop and Public Desktop while removing the old copy.
+                if !identities_ready {
+                    return None;
+                }
+                let sk = pin_shortcut.as_ref()?;
+                let old_id = pin.item.id.as_ref()?;
+                if ids.contains_key(old_id) {
+                    return None;
+                }
+                let group = shortcuts_by_name.get(sk)?;
+                let mut surviving = group
+                    .iter()
+                    .filter(|(_, e)| {
+                        let cand_pk = path_key(&e.path);
+                        let Some(new_id) = e.id.as_ref() else {
+                            return false;
+                        };
+                        !reserved.contains(&cand_pk)
+                            && !claimed.contains(&cand_pk)
+                            && !unique.contains(new_id)
+                            && !claimed_ids.contains(new_id)
+                            && (!s.spaces.shared.contains(&pin.panel)
+                                || !peer_paths
+                                    .get_or_insert_with(|| {
+                                        s.peer_pin_paths()
+                                            .into_iter()
+                                            .map(|p| path_key(&p))
+                                            .collect()
+                                    })
+                                    .contains(&cand_pk))
+                    })
+                    .copied();
+                let (_, candidate) = surviving.next()?;
+                if surviving.next().is_some() {
                     return None;
                 }
                 Some(candidate)
             });
         let entry = found.cloned().unwrap_or_else(|| Arc::new(pin.item.clone()));
+        let entry_pk = path_key(&entry.path);
+        let entry_is_desktop = found.is_some() && is_desktop_path(&entry.path);
         if found.is_some() {
-            claimed.insert(entry.path.clone());
+            claimed.insert(entry_pk.clone());
+            if let Some(id) = &entry.id {
+                claimed_ids.insert(id.clone());
+            }
+            if entry_is_desktop
+                && let Some(sk) = shortcut::shortcut_name_key(&entry)
+                && shortcuts_by_name
+                    .get(&sk)
+                    .is_some_and(|group| group.len() > 1)
+                && let Some(target) = target_for(&entry)
+            {
+                claimed_shortcut_targets.insert((sk, target));
+            }
         }
         // A directory page has no link counts. Remember coexisting names
         // only while the exact pinned path still identifies this object.
         // Unrelated partial scans must not revoke or reassign a pin.
         let replaced_in_place = found.is_some()
-            && entry.path == pin.item.path
             && pin.item.id.is_some()
             && entry.id != pin.item.id;
+        let same_path = entry_pk == pk;
         let path_bound = (!replaced_in_place && pin.item.path_bound)
             || (found.is_some()
-                && entry.path == pin.item.path
+                && same_path
                 && (entry.path_bound
                     || (identities_ready
                         && entry
@@ -848,9 +1011,7 @@ pub fn classify(
         next.item.path_bound = path_bound;
         updated.push(next);
         views.entry(pin.panel).or_default().push(Row {
-            desktop: found
-                .and_then(|e| e.path.parent())
-                .is_some_and(|dir| desktop.iter().any(|root| root == dir)),
+            desktop: entry_is_desktop,
             entry,
             assigned: true,
             pinned: false,
@@ -860,8 +1021,24 @@ pub fn classify(
     let inbox = categories[&Category::Inbox];
     for root in desktop {
         for e in files.get(root).into_iter().flatten() {
-            if claimed.contains(&e.path) {
+            let pk = path_key(&e.path);
+            if claimed.contains(&pk) {
                 continue;
+            }
+            if let Some(sk) = shortcut::shortcut_name_key(e)
+                && shortcuts_by_name
+                    .get(&sk)
+                    .is_some_and(|group| group.len() > 1)
+                && let Some(target) = target_for(e)
+            {
+                let key = (sk, target);
+                if claimed_shortcut_targets.contains(&key)
+                    || duplicate_shortcut_winners
+                        .get(&key)
+                        .is_some_and(|winner_pk| winner_pk != &pk)
+                {
+                    continue;
+                }
             }
             let panel = rules
                 .classify(e)
@@ -1407,6 +1584,172 @@ mod tests {
                 .iter()
                 .any(|r| r.missing && r.entry.path == shortcut)
         );
+    }
+
+    #[test]
+    fn cross_desktop_duplicate_shortcuts_merge_and_migrate_without_hiding_real_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let user = tmp.path().join("user_desktop");
+        let public = tmp.path().join("public_desktop");
+        std::fs::create_dir(&user).unwrap();
+        std::fs::create_dir(&public).unwrap();
+        let desktop = vec![user.clone(), public.clone()];
+
+        let make_url = |path: &std::path::Path, url: &str| {
+            std::fs::write(path, format!("[InternetShortcut]\r\nURL={url}\r\n")).unwrap();
+        };
+        let user_lnk = user.join("Logitech G HUB.url");
+        let pub_lnk = public.join("Logitech G HUB.url");
+        let user_other = user.join("Custom.url");
+        let pub_other = public.join("Custom.url");
+        let user_doc = user.join("notes.txt");
+        let pub_doc = public.join("notes.txt");
+        make_url(&user_lnk, "file:///C:/Program%20Files/LGHUB/lghub.exe");
+        make_url(&pub_lnk, "file:///C:/Program%20Files/LGHUB/lghub.exe");
+        // Same-name shortcuts pointing to DIFFERENT targets must both stay visible.
+        make_url(&user_other, "https://user.example.com");
+        make_url(&pub_other, "https://public.example.com");
+        std::fs::write(&user_doc, "user-notes").unwrap();
+        std::fs::write(&pub_doc, "public-notes").unwrap();
+
+        let mut u_entry = Entry::read(&user_lnk).unwrap();
+        let mut p_entry = Entry::read(&pub_lnk).unwrap();
+        // Public shortcut was freshly created by an updater.
+        u_entry.modified = 100;
+        p_entry.modified = 200;
+        let u_other = Entry::read(&user_other).unwrap();
+        let p_other = Entry::read(&pub_other).unwrap();
+        let u_doc = Entry::read(&user_doc).unwrap();
+        let p_doc = Entry::read(&pub_doc).unwrap();
+
+        let files = Catalog::from([
+            (
+                user.clone(),
+                vec![
+                    Arc::new(u_entry.clone()),
+                    Arc::new(u_other),
+                    Arc::new(u_doc),
+                ],
+            ),
+            (
+                public.clone(),
+                vec![
+                    Arc::new(p_entry.clone()),
+                    Arc::new(p_other),
+                    Arc::new(p_doc),
+                ],
+            ),
+        ]);
+
+        // Unpinned: same-name + same-target shortcuts across User/Public merge
+        // into the newer copy, while different-target shortcuts and real docs stay both visible.
+        let mut w = Workspace::default();
+        let (views, _) = classify(&w, &desktop, &files, true);
+        let gh_rows: Vec<_> = views
+            .values()
+            .flatten()
+            .filter(|r| r.entry.name.eq_ignore_ascii_case("Logitech G HUB.url"))
+            .collect();
+        assert_eq!(gh_rows.len(), 1);
+        assert_eq!(gh_rows[0].entry.path, pub_lnk);
+        let custom_rows: Vec<_> = views
+            .values()
+            .flatten()
+            .filter(|r| r.entry.name == "Custom.url")
+            .collect();
+        assert_eq!(custom_rows.len(), 2);
+        let doc_rows: Vec<_> = views
+            .values()
+            .flatten()
+            .filter(|r| r.entry.name == "notes.txt")
+            .collect();
+        assert_eq!(doc_rows.len(), 2);
+
+        // Pinned on User Desktop: shadows the same-target duplicate on Public Desktop.
+        let group = w.add("常用".into(), Kind::Virtual);
+        w.pin(group, vec![u_entry.clone()]);
+        let (views, pins) = classify(&w, &desktop, &files, true);
+        let gh_rows: Vec<_> = views
+            .values()
+            .flatten()
+            .filter(|r| r.entry.name.eq_ignore_ascii_case("Logitech G HUB.url"))
+            .collect();
+        assert_eq!(gh_rows.len(), 1);
+        assert_eq!(gh_rows[0].entry.path, user_lnk);
+        assert!(!gh_rows[0].missing);
+        assert_eq!(pins.len(), 1);
+
+        // Updater deletes User Desktop copy and leaves Public Desktop copy:
+        // pin automatically migrates instead of becoming a broken reference.
+        std::fs::remove_file(&user_lnk).unwrap();
+        let migrated_files = Catalog::from([
+            (user.clone(), vec![]),
+            (public.clone(), vec![Arc::new(p_entry.clone())]),
+        ]);
+        let mut session = Session::from_snapshot(w);
+        let (views, pins) = classify(&session.live, &desktop, &migrated_files, true);
+        assert_eq!(views[&group].len(), 1);
+        assert!(!views[&group][0].missing);
+        assert_eq!(views[&group][0].entry.path, pub_lnk);
+        assert_eq!(pins[0].item.path, pub_lnk);
+        assert_eq!(pins[0].item.id, p_entry.id);
+        assert!(session.reconcile_pins(pins).unwrap());
+        assert_eq!(session.live.pins[0].item.path, pub_lnk);
+    }
+
+    #[test]
+    fn duplicate_and_case_variant_pins_deduplicate_cleanly() {
+        let tmp = tempfile::tempdir().unwrap();
+        let user = tmp.path().join("user");
+        let public = tmp.path().join("public");
+        std::fs::create_dir(&user).unwrap();
+        std::fs::create_dir(&public).unwrap();
+        let desktop = vec![user.clone(), public.clone()];
+
+        let user_lnk = user.join("Logitech G Hub.url");
+        let pub_lnk = public.join("Logitech G HUB.url");
+        let shortcut_body = "[InternetShortcut]\r\nURL=file:///C:/LGHUB/lghub.exe\r\n";
+        std::fs::write(&user_lnk, shortcut_body).unwrap();
+        std::fs::write(&pub_lnk, shortcut_body).unwrap();
+        let u_entry = Entry::read(&user_lnk).unwrap();
+        let p_entry = Entry::read(&pub_lnk).unwrap();
+
+        let mut w = Workspace::default();
+        let group = w.add("应用".into(), Kind::Virtual);
+        // Simulate duplicate cross-desktop pins existing in workspace state.
+        w.pins.push(Pin {
+            panel: group,
+            item: u_entry.clone(),
+        });
+        w.pins.push(Pin {
+            panel: group,
+            item: p_entry.clone(),
+        });
+        let files = Catalog::from([
+            (user.clone(), vec![Arc::new(u_entry)]),
+            (public.clone(), vec![Arc::new(p_entry)]),
+        ]);
+        let mut session = Session::from_snapshot(w);
+        let (views, pins) = classify(&session.live, &desktop, &files, true);
+        assert_eq!(views[&group].len(), 1);
+        assert_eq!(pins.len(), 1);
+        session.reconcile_pins(pins).unwrap();
+        assert_eq!(session.live.pins.len(), 1);
+
+        // Updater changes filename casing while replacing the shortcut in place.
+        std::fs::remove_file(&user_lnk).unwrap();
+        let recased = user.join("LOGITECH G HUB.url");
+        std::fs::write(&recased, shortcut_body).unwrap();
+        let recased_entry = Entry::read(&recased).unwrap();
+        let recased_files = Catalog::from([
+            (user.clone(), vec![Arc::new(recased_entry.clone())]),
+            (public.clone(), vec![]),
+        ]);
+        let (views, pins) = classify(&session.live, &desktop, &recased_files, true);
+        assert_eq!(views[&group].len(), 1);
+        assert!(!views[&group][0].missing);
+        assert_eq!(pins[0].item.path, recased);
+        assert_eq!(pins[0].item.id, recased_entry.id);
     }
 
     #[test]
