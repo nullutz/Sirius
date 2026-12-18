@@ -477,6 +477,29 @@ impl Canvas {
             !MonitorFromRect(&rect, MONITOR_DEFAULTTONULL).is_null()
         }
     }
+    /// True when the window is still visibly shown and unminimized, but its
+    /// title bar no longer intersects any active monitor (e.g. a monitor was
+    /// just powered off before display topology settled).
+    pub fn off_monitor(&self) -> bool {
+        if !self.shown || self.failed || self.diagnostic {
+            return false;
+        }
+        let mut rect = RECT::default();
+        unsafe {
+            if IsWindowVisible(self.h) == 0
+                || IsIconic(self.h) != 0
+                || GetWindowRect(self.h, &mut rect) == 0
+                || rect.left >= rect.right
+                || rect.top >= rect.bottom
+            {
+                return false;
+            }
+            rect.bottom = rect
+                .bottom
+                .min(rect.top.saturating_add(header_height(self.dpi)));
+            MonitorFromRect(&rect, MONITOR_DEFAULTTONULL).is_null()
+        }
+    }
     /// Only a user-initiated recall raises panels. Keep them non-topmost,
     /// leave the active application focused and never expose hidden panels.
     pub fn raise_on_recall(&self) {

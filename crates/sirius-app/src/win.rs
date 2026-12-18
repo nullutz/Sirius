@@ -7,6 +7,10 @@ use std::{
     os::windows::ffi::OsStringExt,
     path::PathBuf,
     ptr::{null, null_mut},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use windows::Win32::{
     System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree},
@@ -154,6 +158,90 @@ fn pending_display_change_observes_only_deferred_environment_events_on_this_thre
     assert_eq!(pop().unwrap().1, WM_DISPLAYCHANGE);
 }
 
+#[test]
+fn wm_endsession_runs_cleanup_synchronously_before_returning() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let marker = root.join("recovery/session.lock");
+    let (store, loaded) = sirius_storage::Store::<crate::model::Session>::open(root.clone()).unwrap();
+    assert!(!loaded.unclean && marker.exists());
+    let (sink, _rx) = crate::jobs::Sink::new(NONE);
+    let writer = crate::jobs::Writer::new(store, sink);
+    let shutdown = writer.shutdown_handle();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = calls.clone();
+    let guard = SessionEndGuard::register(move || {
+        count.fetch_add(1, Ordering::AcqRel);
+        shutdown
+            .close_with_log(Some(("exit", serde_json::json!({"reason": "session_end"}))))
+            .unwrap();
+    });
+    let owner: HWND = std::ptr::without_provenance_mut(200);
+    let panel: HWND = std::ptr::without_provenance_mut(201);
+    assert_eq!(unsafe { wnd(owner, WM_QUERYENDSESSION, 0, 0) }, 1);
+    assert_eq!(unsafe { wnd(owner, WM_ENDSESSION, 0, 0) }, 0);
+    assert!(!guard.triggered() && marker.exists());
+    // Windows may terminate the process immediately once WM_ENDSESSION(1) returns.
+    assert_eq!(unsafe { wnd(owner, WM_ENDSESSION, 1, 0) }, 0);
+    assert!(guard.triggered());
+    assert_eq!(calls.load(Ordering::Acquire), 1);
+    assert!(!marker.exists(), "session.lock must be removed before WM_ENDSESSION returns");
+    // Subsequent top-level windows receiving WM_ENDSESSION must be idempotent.
+    assert_eq!(unsafe { wnd(panel, WM_ENDSESSION, 1, 0) }, 0);
+    assert_eq!(calls.load(Ordering::Acquire), 1);
+    writer.close().unwrap();
+    drop(guard);
+    while pop().is_some() {}
+    let (reopened, next) = sirius_storage::Store::<crate::model::Session>::open(root).unwrap();
+    assert!(!next.unclean && !next.recovered);
+    reopened.close().unwrap();
+}
+
+struct SessionEnd {
+    task: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    done: AtomicBool,
+}
+static SESSION_END: Mutex<Option<Arc<SessionEnd>>> = Mutex::new(None);
+
+pub struct SessionEndGuard(Arc<SessionEnd>);
+impl SessionEndGuard {
+    pub fn register(task: impl FnOnce() + Send + 'static) -> Self {
+        let entry = Arc::new(SessionEnd {
+            task: Mutex::new(Some(Box::new(task))),
+            done: AtomicBool::new(false),
+        });
+        *SESSION_END.lock().unwrap_or_else(|e| e.into_inner()) = Some(entry.clone());
+        Self(entry)
+    }
+    pub fn triggered(&self) -> bool {
+        self.0.done.load(Ordering::Acquire)
+    }
+}
+impl Drop for SessionEndGuard {
+    fn drop(&mut self) {
+        let mut slot = SESSION_END.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, &self.0)) {
+            *slot = None;
+        }
+    }
+}
+
+/// Run synchronously before returning from WM_ENDSESSION(wParam != 0).
+/// Windows may terminate the process immediately once WM_ENDSESSION returns.
+pub(crate) fn finish_session_end() {
+    let entry = SESSION_END
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    if let Some(entry) = entry {
+        let mut guard = entry.task.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(task) = guard.take() {
+            task();
+            entry.done.store(true, Ordering::Release);
+        }
+    }
+}
+
 pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) -> LRESULT {
     unsafe {
         match m {
@@ -188,7 +276,6 @@ pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) ->
             | WM_COMMAND
             | WM_HOTKEY
             | WM_TIMER
-            | WM_ENDSESSION
             | WM_CANCELMODE
             | WM_KILLFOCUS
             | WM_CONTEXTMENU
@@ -201,6 +288,16 @@ pub(crate) unsafe extern "system" fn wnd(h: HWND, m: u32, w: usize, l: isize) ->
             | FORWARD
             | WAKE
             | 0xC000..=0xFFFF => {}
+            WM_ENDSESSION => {
+                if w != 0 {
+                    finish_session_end();
+                    QUEUE.with_borrow_mut(|q| q.push_back(Event(h, m, w, l)));
+                    if InSendMessage() != 0 {
+                        post(h, WM_NULL, 0, 0);
+                    }
+                }
+                return 0;
+            }
             WM_QUERYENDSESSION => return 1,
             _ => return DefWindowProcW(h, m, w, l),
         }
