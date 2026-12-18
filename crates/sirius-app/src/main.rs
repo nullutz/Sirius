@@ -72,7 +72,8 @@ struct App {
     auto: takeover::Startup,
     hotkey: bool,
     toggle_key: bool,
-    takeover: Option<Takeover>,
+    takeover: takeover::ActiveTakeover,
+    session_end: Option<win::SessionEndGuard>,
     taskbar: u32,
     shell_refresh: bool,
     ready: bool,
@@ -353,10 +354,14 @@ impl App {
             self.yield_to_apps();
         }
         if self.takeover.is_some() && !self.hidden && !self.covered() {
-            self.restore();
-            error(sirius_i18n::t(
-                "部分桌面项目失去显示入口，已恢复 Windows 桌面。",
-            ));
+            if self.uncovered_only_by_parked() {
+                self.suspend_takeover_for_display();
+            } else {
+                self.restore();
+                error(sirius_i18n::t(
+                    "部分桌面项目失去显示入口，已恢复 Windows 桌面。",
+                ));
+            }
         }
         if !self.diagnostic {
             sirius_menu::publish(
@@ -507,7 +512,18 @@ impl App {
                     // topology writes and window repairs were suspended.
                     self.desktop_returned();
                     if self.takeover.is_some() && !self.mapped() {
-                        self.restore();
+                        if !self.hidden
+                            && !self.save_error
+                            && self.ready
+                            && self.hotkey
+                            && self.tray_ok
+                            && sirius_platform::desktop_available()
+                            && self.uncovered_only_by_parked()
+                        {
+                            self.suspend_takeover_for_display();
+                        } else {
+                            self.restore();
+                        }
                     }
                     self.writer.send(Disk::Log(
                         "topology_stable",
@@ -529,10 +545,7 @@ impl App {
                     }
                 }
                 if self.guard.error().is_some() && self.takeover.is_some() {
-                    self.restore();
-                    error(sirius_i18n::t(
-                        "显示器身份无法确认，已退出接管。请检查绑定。",
-                    ));
+                    self.suspend_takeover_for_display();
                 }
                 self.schedule();
             }
@@ -615,6 +628,9 @@ impl App {
         self.schedule();
     }
     fn restore(&mut self) {
+        self.restore_inner(true);
+    }
+    fn restore_inner(&mut self, show_error: bool) {
         self.auto.cancel();
         unsafe {
             KillTimer(self.owner, TIMER_GUARD);
@@ -627,11 +643,36 @@ impl App {
             sirius_shell::recover(&self.root.join("recovery"))
         };
         self.update_desktop_status();
-        if let Err(e) = result {
+        if show_error && let Err(e) = result {
             error(&sirius_i18n::tf!(
                 "尚未恢复桌面，请重试或运行 sirius-shell.exe --recover。\n{e}"
             ))
         }
+    }
+    fn suspend_takeover_for_display(&mut self) {
+        let manual = self.auto.suspend_target(self.takeover.is_some());
+        self.restore_inner(true);
+        if let Some(manual) = manual {
+            self.auto.suspend(manual);
+            self.update_desktop_status();
+        }
+    }
+    fn uncovered_only_by_parked(&self) -> bool {
+        let s = self.state();
+        self.panels.len() == s.panels.len()
+            && self.panels.values().all(|p| {
+                if matches!(p.cfg.kind, Kind::Folder(_))
+                    || p.rows.is_empty()
+                    || (p.shown && !p.failed)
+                {
+                    return true;
+                }
+                if p.failed {
+                    return false;
+                }
+                let (_, visible, parked, _) = s.display_placement(&self.topo, &p.cfg);
+                visible && parked && !self.recall
+            })
     }
     fn shell_hid_panels(&self) -> bool {
         self.panels.values().any(|p| p.shown) && !self.panels.values().any(Canvas::reachable)
@@ -724,11 +765,17 @@ impl App {
                 if self.takeover.is_some() && self.desktop_inaccessible() {
                     self.desktop_returned();
                     if self.desktop_inaccessible() {
+                        if self.guard.frozen()
+                            || self.uncovered_only_by_parked()
+                            || self.panels.values().any(Canvas::off_monitor)
+                        {
+                            return self.suspend_takeover_for_display();
+                        }
                         return self.restore();
                     }
                 }
-                if let Some(session) = &mut self.takeover {
-                    if session.guarded() {
+                if let Some(guarded) = self.takeover.guarded() {
+                    if guarded {
                         timer(self.owner, TIMER_GUARD, 5000);
                     } else {
                         self.restore();
@@ -739,9 +786,7 @@ impl App {
                 if self.takeover.is_some() && !self.mapped() {
                     return self.restore();
                 }
-                if let Some(session) = &mut self.takeover
-                    && let Err(e) = session.recheck()
-                {
+                if let Some(Err(e)) = self.takeover.recheck() {
                     self.restore();
                     error(&e);
                 }
@@ -770,6 +815,10 @@ impl App {
     }
 
     fn event(&mut self, Event(h, m, w, l): Event) {
+        if m == WM_ENDSESSION && w != 0 {
+            self.running = false;
+            return;
+        }
         if m == self.taskbar && h == self.owner {
             self.tray_ok = false;
             self.shell_refresh = true;
@@ -799,7 +848,6 @@ impl App {
                 }
                 WM_TIMER => self.on_timer(w),
                 WM_CLOSE => self.command(10),
-                WM_ENDSESSION if w != 0 => self.running = false,
                 WM_THEMECHANGED | WM_DWMCOMPOSITIONCHANGED => self.refresh_materials(),
                 WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_POWERBROADCAST | WM_DPICHANGED => {
                     self.refresh_materials();
@@ -1004,13 +1052,38 @@ impl App {
         }
         true
     }
+    fn arm_session_end(&mut self) {
+        if self.diagnostic {
+            return;
+        }
+        let recovery = self.root.join("recovery");
+        let takeover = self.takeover.clone();
+        let writer = self.writer.shutdown_handle();
+        self.session_end = Some(win::SessionEndGuard::register(move || {
+            // Abort any in-flight preparation without changing desktop-coexistence.
+            sirius_shell::cancel_takeover(&recovery);
+            if let Some(mut session) = takeover.take() {
+                let _ = session.restore();
+            } else if sirius_shell::recovery_pending(&recovery) {
+                let _ = sirius_shell::recover(&recovery);
+            }
+            let _ = writer.close_with_log(Some((
+                "exit",
+                serde_json::json!({"reason": "session_end"}),
+            )));
+        }));
+    }
     fn shutdown(mut self) -> Result<(), String> {
+        let ended = self
+            .session_end
+            .as_ref()
+            .is_some_and(win::SessionEndGuard::triggered);
         if !self.diagnostic {
             menu_dispatch::retiring(self.owner);
         }
         self.commit_rename();
         self.auto.stop();
-        self.restore();
+        self.restore_inner(!ended);
         let _ = self.index.send(Request::Quit);
         self.settings = None;
         self.search = None;
@@ -1025,12 +1098,15 @@ impl App {
             }
             DestroyWindow(self.owner);
         }
-        self.writer.send(Disk::Log(
-            "exit",
-            serde_json::json!({"revision":self.revision}),
-        ));
+        if !ended {
+            self.writer.send(Disk::Log(
+                "exit",
+                serde_json::json!({"revision":self.revision}),
+            ));
+        }
         let result = self.writer.close();
-        if !self.diagnostic && result.is_ok() {
+        self.session_end = None;
+        if !self.diagnostic && !ended && result.is_ok() {
             sirius_menu::publish(false, self.session.live.locked, self.session.can_undo());
         }
         result
@@ -1078,6 +1154,11 @@ fn start() -> Result<(), String> {
     let Some(_lock) = menu_dispatch::instance(action)? else {
         return Ok(());
     };
+    unsafe {
+        // Shut down before Explorer so WM_ENDSESSION can still restore desktop
+        // icons and flush recovery/session.lock cleanly on normal OS shutdown.
+        windows_sys::Win32::System::Threading::SetProcessShutdownParameters(0x300, 0);
+    }
     sirius_menu::refresh_language(&exe);
     let root = sirius_storage::home().map_err(|e| e.to_string())?;
     let _lease = sirius_storage::lease(&root).map_err(|e| e.to_string())?;
@@ -1173,7 +1254,8 @@ fn start() -> Result<(), String> {
         auto,
         hotkey,
         toggle_key,
-        takeover: None,
+        takeover: Default::default(),
+        session_end: None,
         taskbar,
         shell_refresh: false,
         ready: false,
@@ -1189,6 +1271,7 @@ fn start() -> Result<(), String> {
         menu_queue: Default::default(),
         dirty_icons: false,
     };
+    app.arm_session_end();
     app.schedule();
     app.scan();
     app.sync();

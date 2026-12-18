@@ -202,6 +202,15 @@ unsafe extern "system" fn callback(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
                 EndMenu();
                 0
             }
+            WM_QUERYENDSESSION => 1,
+            WM_ENDSESSION => {
+                if w != 0 {
+                    crate::win::finish_session_end();
+                    EndMenu();
+                    PostQuitMessage(0);
+                }
+                0
+            }
             WM_CLOSE => {
                 EndMenu();
                 PostQuitMessage(0);

@@ -3,7 +3,44 @@
 //! confirms coverage again and authorizes changing Explorer's visibility.
 use super::*;
 use sirius_shell::TakeoverRequest;
+use std::sync::Mutex;
 use std::time::Duration;
+
+#[derive(Clone, Default)]
+pub(super) struct ActiveTakeover {
+    inner: Arc<Mutex<Option<Takeover>>>,
+}
+impl ActiveTakeover {
+    pub fn is_some(&self) -> bool {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+    pub fn is_none(&self) -> bool {
+        !self.is_some()
+    }
+    pub fn take(&self) -> Option<Takeover> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+    pub fn replace(&self, session: Takeover) -> Option<Takeover> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(session)
+    }
+    pub fn guarded(&self) -> Option<bool> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+            .map(Takeover::guarded)
+    }
+    pub fn recheck(&self) -> Option<Result<(), String>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+            .map(Takeover::recheck)
+    }
+}
 
 type Prepared = Result<Option<Takeover>, String>;
 #[derive(Default)]
@@ -11,6 +48,8 @@ pub(super) struct Startup {
     pub enabled: bool,
     pending: bool,
     manual: bool,
+    active_manual: bool,
+    suspended: Option<bool>,
     armed: bool,
     hide_after_cancel: bool,
     deferred: Option<(Instant, TakeoverRequest)>,
@@ -44,9 +83,28 @@ impl Startup {
     pub fn cancel(&mut self) {
         self.pending = false;
         self.manual = false;
+        self.suspended = None;
         self.armed = false;
         self.hide_after_cancel = false;
         self.deferred = None;
+    }
+    /// Remember an active or in-flight takeover that was temporarily paused
+    /// because a monitor went offline or display topology is settling.
+    pub fn suspend_target(&self, active: bool) -> Option<bool> {
+        if active {
+            Some(self.active_manual)
+        } else if self.preparing() {
+            Some(self.manual)
+        } else if let Some(manual) = self.suspended {
+            Some(manual)
+        } else if self.enabled && self.pending {
+            Some(false)
+        } else {
+            None
+        }
+    }
+    pub fn suspend(&mut self, manual: bool) {
+        self.suspended = Some(manual);
     }
     fn defer_shortcut(&mut self, request: TakeoverRequest, now: Instant) {
         self.deferred = Some((now + Duration::from_secs(4), request));
@@ -63,13 +121,22 @@ impl Startup {
         self.cancel();
         self.hide_after_cancel = hide;
     }
-    fn arm(&mut self, ready: bool) -> bool {
-        if self.enabled && self.pending && !self.armed && !self.preparing() && ready {
-            self.armed = true;
-            true
-        } else {
-            false
+    fn arm(&mut self, ready: bool, mapped: bool) -> bool {
+        if self.armed || self.preparing() || !ready {
+            return false;
         }
+        if self.enabled && self.pending {
+            self.armed = true;
+            return true;
+        }
+        if let Some(manual) = self.suspended
+            && mapped
+            && (manual || self.enabled)
+        {
+            self.armed = true;
+            return true;
+        }
+        false
     }
     fn join(&mut self) -> Prepared {
         let Some(worker) = self.worker.take() else {
@@ -98,7 +165,9 @@ impl App {
             && self.drag.is_none()
     }
     pub(super) fn schedule_takeover(&mut self) {
-        if self.auto.arm(self.can_start()) {
+        let ready = self.can_start();
+        let mapped = ready && self.auto.suspended.is_some() && self.mapped();
+        if self.auto.arm(ready, mapped) {
             timer(self.owner, TIMER_AUTO, 120);
         }
     }
@@ -118,14 +187,27 @@ impl App {
             }
             return;
         }
-        if !self.auto.pending || !self.can_start() || self.auto.preparing() {
+        if !self.can_start() || self.auto.preparing() {
             return;
         }
-        if !self.mapped() {
-            self.auto.cancel();
-            return;
+        if self.auto.pending {
+            if !self.mapped() {
+                self.auto.cancel();
+                return;
+            }
+            self.prepare_takeover(false);
+        } else if let Some(manual) = self.auto.suspended {
+            if !manual && !sirius_shell::auto_enabled(&self.root.join("recovery")) {
+                self.auto.cancel();
+                self.update_desktop_status();
+                return;
+            }
+            if !self.mapped() {
+                // Keep suspended until the offline monitor and panels return.
+                return;
+            }
+            self.prepare_takeover(manual);
         }
-        self.prepare_takeover(false);
     }
     fn prepare_takeover(&mut self, manual: bool) {
         self.auto.manual = manual;
@@ -168,10 +250,10 @@ impl App {
             return self.request_manual_takeover(false);
         }
         let manual = self.auto.manual;
-        let use_it = self.auto.pending
-            && self.can_start()
-            && self.mapped()
-            && (manual || sirius_shell::auto_enabled(&self.root.join("recovery")));
+        let still_pending = self.auto.pending;
+        let resume = self.auto.suspended;
+        let auto_ok = manual || sirius_shell::auto_enabled(&self.root.join("recovery"));
+        let use_it = still_pending && self.can_start() && self.mapped() && auto_ok;
         self.auto.cancel();
         if use_it {
             match result.and_then(|session| {
@@ -184,7 +266,8 @@ impl App {
                         }
                         return Err(reason);
                     }
-                    self.takeover = Some(t);
+                    self.auto.active_manual = manual;
+                    self.takeover.replace(t);
                     timer(self.owner, TIMER_GUARD, 5000);
                 }
                 Ok(())
@@ -204,6 +287,17 @@ impl App {
         } else {
             // Discard a late reply after a user restore, layout change or scan.
             drop(result);
+            // If another display transition interrupted a display-suspended
+            // resume before it finished preparing, keep waiting to resume.
+            if still_pending
+                && resume.is_some()
+                && self.running
+                && !self.hidden
+                && auto_ok
+                && (self.guard.frozen() || !self.mapped())
+            {
+                self.auto.suspended = resume;
+            }
         }
         self.update_desktop_status();
     }
@@ -278,7 +372,7 @@ impl App {
                 if self.auto.preparing() {
                     return self.auto.toggle_during_preparation();
                 }
-                if self.takeover.as_mut().is_some_and(Takeover::guarded) {
+                if self.takeover.guarded() == Some(true) {
                     return self.restore();
                 }
                 // Release cancelled handles before creating a new request.
@@ -347,7 +441,7 @@ mod tests {
         let now = Instant::now();
         let mut startup = Startup::new(false, true);
         startup.defer_shortcut(Takeover::request(root.path(), false).unwrap(), now);
-        assert!(startup.preparing() && !startup.arm(true));
+        assert!(startup.preparing() && !startup.arm(true, true));
         assert!(!startup.shortcut_expired(now + Duration::from_secs(1)));
         assert!(startup.shortcut_expired(now + Duration::from_secs(4)));
         // The standalone recovery tool must be able to cancel this request
@@ -378,16 +472,45 @@ mod tests {
         assert!(a.desktop_check_due(now));
         assert!(!a.desktop_check_due(now + std::time::Duration::from_secs(59)));
         assert!(a.desktop_check_due(now + std::time::Duration::from_secs(60)));
-        assert!(!a.arm(false));
-        assert!(a.arm(true));
-        assert!(!a.arm(true));
+        assert!(!a.arm(false, true));
+        assert!(a.arm(true, true));
+        assert!(!a.arm(true, true));
         a.cancel();
-        assert!(!a.arm(true));
+        assert!(!a.arm(true, true));
         let mut b = Startup::new(true, true);
         b.cancel();
-        assert!(!b.arm(true));
+        assert!(!b.arm(true, true));
         for (enabled, clean) in [(false, false), (false, true), (true, false)] {
-            assert!(!Startup::new(enabled, clean).arm(true));
+            assert!(!Startup::new(enabled, clean).arm(true, true));
         }
+    }
+    #[test]
+    fn display_suspended_takeover_waits_for_mapped_and_clears_on_cancel() {
+        let mut a = Startup::new(true, true);
+        a.cancel();
+        assert!(!a.arm(true, true));
+        // Active auto-takeover paused when a monitor goes offline.
+        let target = a.suspend_target(true);
+        assert_eq!(target, Some(false));
+        a.suspend(target.unwrap());
+        // Must not arm while the offline panel keeps mapped() false.
+        assert!(!a.arm(true, false));
+        // Arms once the monitor and its panels recover.
+        assert!(a.arm(true, true));
+        assert!(!a.arm(true, true));
+        // Explicit user restore/cancel clears the suspended resume permanently.
+        a.cancel();
+        assert!(!a.arm(true, true));
+        // Manual takeover (Ctrl+Alt+R) also resumes across monitor power-cycling
+        // even when startup auto-takeover is disabled.
+        let mut manual = Startup::new(false, true);
+        manual.active_manual = true;
+        let target = manual.suspend_target(true);
+        assert_eq!(target, Some(true));
+        manual.suspend(target.unwrap());
+        assert!(!manual.arm(true, false));
+        assert!(manual.arm(true, true));
+        manual.cancel();
+        assert!(!manual.arm(true, true));
     }
 }

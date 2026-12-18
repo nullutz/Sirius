@@ -95,6 +95,46 @@ impl Workspace {
         }
     }
 
+    /// Rebind pins and migrate manual ordering/top-pin keys when a file is
+    /// replaced in place at the same path (e.g. software updates or atomic saves).
+    pub(crate) fn rebind_replaced(&mut self, replacements: &[(sirius_index::Entry, sirius_index::Entry)]) -> bool {
+        let apply = |panels: &mut [Panel], pins: &mut [Pin]| -> bool {
+            let mut changed_order = false;
+            for (old, new) in replacements {
+                let old_key = crate::model::item_key(old);
+                let new_key = crate::model::item_key(new);
+                for pin in pins.iter_mut() {
+                    if pin.item.path == old.path
+                        && pin.item.is_dir == old.is_dir
+                        && pin.item.id == old.id
+                    {
+                        let panel_id = pin.panel;
+                        pin.item = new.clone();
+                        if let Some(panel) = panels.iter_mut().find(|p| p.id == panel_id) {
+                            changed_order |= panel.remap_key(old_key, new_key);
+                        }
+                    }
+                }
+            }
+            changed_order
+        };
+        let reordered = apply(&mut self.panels, &mut self.pins);
+        for space in self.spaces.others.values_mut() {
+            let affected = space.pins.iter().any(|pin| {
+                replacements.iter().any(|(old, _)| {
+                    pin.item.path == old.path
+                        && pin.item.is_dir == old.is_dir
+                        && pin.item.id == old.id
+                })
+            });
+            if affected {
+                let s = Arc::make_mut(space);
+                apply(&mut s.panels, &mut s.pins);
+            }
+        }
+        reordered
+    }
+
     fn take_space(&mut self) -> Space {
         use std::mem::take;
         Space {

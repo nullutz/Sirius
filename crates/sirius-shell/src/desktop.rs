@@ -553,7 +553,7 @@ fn cancellation(root: &Path) -> Result<OwnedHandle, String> {
     }
 }
 
-fn cancel_takeover(root: &Path) -> bool {
+pub fn cancel_takeover(root: &Path) -> bool {
     unsafe {
         if let Ok(event) = OpenEventW(
             EVENT_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE,

@@ -8,7 +8,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex,
         mpsc::{self, Receiver, Sender},
     },
     thread,
@@ -144,11 +144,36 @@ pub fn stamp() -> u128 {
         .unwrap_or_default()
         .as_millis()
 }
+struct WriterCloser {
+    tx: Sender<Disk>,
+    join: thread::JoinHandle<Result<(), String>>,
+}
+#[derive(Clone)]
+pub struct WriterShutdown {
+    closer: Arc<Mutex<Option<WriterCloser>>>,
+    closed: Arc<AtomicBool>,
+}
+impl WriterShutdown {
+    pub fn close_with_log(&self, log_entry: Option<(&'static str, serde_json::Value)>) -> Result<(), String> {
+        let Some(closer) = self.closer.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return Ok(());
+        };
+        self.closed.store(true, Ordering::Release);
+        if let Some((name, value)) = log_entry {
+            let _ = closer.tx.send(Disk::Log(name, value));
+        }
+        let _ = closer.tx.send(Disk::Close);
+        closer
+            .join
+            .join()
+            .map_err(|_| sirius_i18n::t("存储服务退出异常"))?
+    }
+}
 pub struct Writer {
     tx: Sender<Disk>,
     snapshot_pending: bool,
     snapshot_sink: Sink,
-    join: thread::JoinHandle<Result<(), String>>,
+    shutdown: WriterShutdown,
 }
 impl Writer {
     pub fn new(mut store: Store<Session>, sink: Sink) -> Self {
@@ -200,12 +225,22 @@ impl Writer {
             }
             Err(sirius_i18n::t("存储线程意外停止").into())
         });
+        let shutdown = WriterShutdown {
+            closer: Arc::new(Mutex::new(Some(WriterCloser {
+                tx: tx.clone(),
+                join,
+            }))),
+            closed: Arc::new(AtomicBool::new(false)),
+        };
         Self {
             tx,
-            join,
+            shutdown,
             snapshot_sink,
             snapshot_pending: false,
         }
+    }
+    pub fn shutdown_handle(&self) -> WriterShutdown {
+        self.shutdown.clone()
     }
     pub fn snapshot_pending(&self) -> bool {
         self.snapshot_pending
@@ -254,15 +289,12 @@ impl Writer {
         })
     }
     pub fn send(&self, msg: Disk) {
-        if self.tx.send(msg).is_err() {
+        if self.tx.send(msg).is_err() && !self.shutdown.closed.load(Ordering::Acquire) {
             error(sirius_i18n::t("存储线程不可用，请尽快导出快照。"))
         }
     }
     pub fn close(self) -> Result<(), String> {
-        let _ = self.tx.send(Disk::Close);
-        self.join
-            .join()
-            .map_err(|_| sirius_i18n::t("存储服务退出异常"))?
+        self.shutdown.close_with_log(None)
     }
 }
 fn log(root: &Path, name: &'static str, metrics: serde_json::Value) {

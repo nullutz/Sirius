@@ -4,7 +4,7 @@ use sirius_core::{Layouts, Monitor, Rect, Topology};
 use sirius_index::{Category, Entry, Rule, Rules, builtin};
 use sirius_storage::Validate;
 mod placement;
-pub(crate) use placement::Insertion;
+pub(crate) use placement::{Insertion, key as item_key};
 use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
@@ -595,6 +595,20 @@ impl Session {
                 })
             })
             .collect();
+        let replaced: Vec<_> = self
+            .live
+            .pins
+            .iter()
+            .zip(&pins)
+            .filter_map(|(old, new)| {
+                (old.item.path == new.item.path
+                    && old.item.is_dir == new.item.is_dir
+                    && old.item.id.is_some()
+                    && new.item.id.is_some()
+                    && old.item.id != new.item.id)
+                    .then(|| (old.item.clone(), new.item.clone()))
+            })
+            .collect();
         let roots_changed = changes
             .iter()
             .any(|c| c.source.parent() != c.target.parent());
@@ -602,6 +616,7 @@ impl Session {
         if !changes.is_empty() {
             next.relocate(&changes);
         }
+        let reordered = !replaced.is_empty() && next.rebind_replaced(&replaced);
         next.pins = pins;
         if !bound.is_empty() {
             next.bind_paths(&bound);
@@ -611,12 +626,15 @@ impl Session {
             if !changes.is_empty() {
                 Arc::make_mut(snapshot).relocate(&changes);
             }
+            if !replaced.is_empty() && next.spaces.document == snapshot.spaces.document {
+                Arc::make_mut(snapshot).rebind_replaced(&replaced);
+            }
             if !bound.is_empty() && next.spaces.document == snapshot.spaces.document {
                 Arc::make_mut(snapshot).bind_paths(&bound);
             }
         }
         self.live = Arc::new(next);
-        Ok(roots_changed)
+        Ok(roots_changed || reordered)
     }
     pub fn trim_oldest_half(&mut self) -> bool {
         if self.undo.is_empty() {
@@ -779,6 +797,25 @@ pub fn classify(
                     return None;
                 }
                 candidate.unambiguous_name().then_some(candidate)
+            })
+            .or_else(|| {
+                // Software updaters and atomic-save editors replace a file at
+                // the exact same path with a new NTFS file ID. Rebind the pin
+                // once the complete index confirms the old file ID is gone and
+                // a same-type replacement occupies that path.
+                if !identities_ready {
+                    return None;
+                }
+                let old_id = pin.item.id.as_ref()?;
+                if ids.contains_key(old_id) {
+                    return None;
+                }
+                let candidate = paths.get(&pin.item.path).copied()?;
+                let new_id = candidate.id.as_ref()?;
+                if candidate.is_dir != pin.item.is_dir || unique.contains(new_id) {
+                    return None;
+                }
+                Some(candidate)
             });
         let entry = found.cloned().unwrap_or_else(|| Arc::new(pin.item.clone()));
         if found.is_some() {
@@ -787,7 +824,11 @@ pub fn classify(
         // A directory page has no link counts. Remember coexisting names
         // only while the exact pinned path still identifies this object.
         // Unrelated partial scans must not revoke or reassign a pin.
-        let path_bound = pin.item.path_bound
+        let replaced_in_place = found.is_some()
+            && entry.path == pin.item.path
+            && pin.item.id.is_some()
+            && entry.id != pin.item.id;
+        let path_bound = (!replaced_in_place && pin.item.path_bound)
             || (found.is_some()
                 && entry.path == pin.item.path
                 && (entry.path_bound
@@ -797,7 +838,9 @@ pub fn classify(
                             .as_ref()
                             .is_some_and(|id| ids.get(id).is_some_and(Option::is_none)))));
         let changed = found.is_some()
-            && (entry.path != pin.item.path || (pin.item.id.is_none() && entry.id.is_some()));
+            && (entry.path != pin.item.path
+                || (pin.item.id.is_none() && entry.id.is_some())
+                || entry.id != pin.item.id);
         let mut next = pin.clone();
         if changed {
             next.item = (*entry).clone();
@@ -1268,6 +1311,102 @@ mod tests {
         let (views, pins) = scan();
         assert_eq!(pins, w.pins);
         assert!(views[&1][0].missing);
+    }
+
+    #[test]
+    fn same_path_replacement_auto_recovers_pin_order_top_and_undo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_owned();
+        let shortcut = root.join("App.lnk");
+        let sibling = root.join("Other.lnk");
+        std::fs::write(&shortcut, "v1").unwrap();
+        std::fs::write(&sibling, "sibling").unwrap();
+        let old_entry = Entry::read(&shortcut).unwrap();
+        let other_entry = Entry::read(&sibling).unwrap();
+        assert!(old_entry.id.is_some());
+
+        let mut w = Workspace::default();
+        let group = w.add("Apps".into(), Kind::Virtual);
+        w.pin(group, vec![old_entry.clone(), other_entry.clone()]);
+        {
+            let panel = w.panels.iter_mut().find(|p| p.id == group).unwrap();
+            panel.sort = Sort::Manual;
+            panel.order = vec![item_key(&other_entry), item_key(&old_entry)];
+            panel.set_top(&old_entry, true);
+        }
+        let peer = w.new_space("副本".into(), "default", true).unwrap();
+        w.switch(1).unwrap();
+        let mut session = Session::from_snapshot(w);
+        let base = session.live.clone();
+        let mut next = (*base).clone();
+        next.locked = true;
+        session.commit(&base, next).unwrap();
+
+        // Simulate a software updater replacing the shortcut at the exact same path
+        // with a new NTFS file ID (delete + recreate).
+        std::fs::remove_file(&shortcut).unwrap();
+        std::fs::write(&shortcut, "v2-updated").unwrap();
+        let new_entry = Entry::read(&shortcut).unwrap();
+        assert_ne!(new_entry.id, old_entry.id);
+
+        let files = Catalog::from([(
+            root.clone(),
+            vec![Arc::new(new_entry.clone()), Arc::new(other_entry.clone())],
+        )]);
+        // Partial scan must not prematurely rebind.
+        let (partial_views, partial_pins) = classify(&session.live, &[root.clone()], &files, false);
+        assert_eq!(partial_pins, session.live.pins);
+        assert!(partial_views[&group].iter().any(|r| r.missing && r.entry.path == shortcut));
+
+        // Complete scan automatically recovers the pin without duplicating it into Apps/Inbox.
+        let (views, pins) = classify(&session.live, &[root.clone()], &files, true);
+        assert!(views[&group].iter().all(|r| !r.missing));
+        assert_eq!(
+            views
+                .values()
+                .flatten()
+                .filter(|r| r.entry.path == shortcut)
+                .count(),
+            1
+        );
+        fn app_pin<'a>(list: &'a [Pin], path: &std::path::Path) -> &'a Pin {
+            list.iter()
+                .find(|p| p.item.path == path)
+                .expect("App.lnk pin")
+        }
+        assert_eq!(app_pin(&pins, &shortcut).item.id, new_entry.id);
+
+        // Reconciling migrates order & top keys across active space, peer space and undo.
+        assert!(session.reconcile_pins(pins).unwrap());
+        let check_panel = |ws: &Workspace, panel_id: Id| {
+            let panel = ws.panel(panel_id).unwrap();
+            assert_eq!(panel.order, vec![item_key(&other_entry), item_key(&new_entry)]);
+            assert!(panel.top.contains(&item_key(&new_entry)));
+            assert!(!panel.top.contains(&item_key(&old_entry)));
+            assert_eq!(app_pin(&ws.pins, &shortcut).item.id, new_entry.id);
+        };
+        check_panel(&session.live, group);
+        assert!(session.undo());
+        check_panel(&session.live, group);
+        Arc::make_mut(&mut session.live).switch(peer).unwrap();
+        let peer_group = app_pin(&session.live.pins, &shortcut).panel;
+        check_panel(&session.live, peer_group);
+
+        // Safety: replacing a file with a directory at the same path must NOT auto-rebind.
+        std::fs::remove_file(&shortcut).unwrap();
+        std::fs::create_dir(&shortcut).unwrap();
+        let dir_entry = Entry::read(&shortcut).unwrap();
+        assert!(dir_entry.is_dir);
+        let dir_files = Catalog::from([(
+            root.clone(),
+            vec![Arc::new(dir_entry), Arc::new(other_entry)],
+        )]);
+        let (dir_views, _) = classify(&session.live, &[root], &dir_files, true);
+        assert!(
+            dir_views[&peer_group]
+                .iter()
+                .any(|r| r.missing && r.entry.path == shortcut)
+        );
     }
 
     #[test]

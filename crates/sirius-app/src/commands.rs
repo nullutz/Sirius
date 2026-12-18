@@ -108,7 +108,8 @@ fn native_menu_rejects_a_missing_pin_and_its_same_path_replacement() {
             std::fs::write(&path, "new").unwrap();
             let replacement = Arc::new(sirius_index::Entry::read(&path).unwrap());
             let files = Catalog::from([(root.clone(), vec![replacement])]);
-            let (mut views, _) = classify(&workspace, &[root], &files, true);
+            // Partial scan does not auto-rebind replacements, exposing both rows.
+            let (mut views, _) = classify(&workspace, &[root], &files, false);
             let mut p = Canvas::hidden_test_panel(workspace.panel(id).unwrap())?;
             p.replace(views.remove(&id).unwrap(), "");
             p.select_all();

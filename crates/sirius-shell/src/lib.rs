@@ -6,8 +6,8 @@ mod menu;
 mod selection;
 
 pub use desktop::{
-    IconShortcut, Takeover, TakeoverRequest, auto_enabled, desktop_icon_shortcut, recover,
-    recover_manually, recovery_pending, set_auto,
+    IconShortcut, Takeover, TakeoverRequest, auto_enabled, cancel_takeover, desktop_icon_shortcut,
+    recover, recover_manually, recovery_pending, set_auto,
 };
 pub use dragdrop::{DropRegistration, drag, drag_when, register_drop, register_drop_at};
 pub use icons::{Icon, IconUpdates, Icons};

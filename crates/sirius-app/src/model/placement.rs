@@ -12,7 +12,7 @@ mod tests;
 
 // Keep a rename on the same volume in its slot. A hard link needs its name
 // too. For volumes without file IDs, use a path as a presentation hint.
-fn key(e: &Entry) -> u64 {
+pub(crate) fn key(e: &Entry) -> u64 {
     let mut hash = Sha256::new();
     hash.update([e.is_dir as u8, e.id.is_some() as u8]);
     if let Some(id) = &e.id {
@@ -78,6 +78,27 @@ impl Panel {
     fn forget(&mut self, keys: &HashSet<u64>) {
         self.order.retain(|k| !keys.contains(k));
         self.top.retain(|k| !keys.contains(k));
+    }
+
+    pub(crate) fn remap_key(&mut self, old: u64, new: u64) -> bool {
+        if old == new {
+            return false;
+        }
+        let mut changed = false;
+        if self.order.contains(&old) {
+            self.order.retain(|&k| k != new);
+            for k in &mut self.order {
+                if *k == old {
+                    *k = new;
+                    changed = true;
+                }
+            }
+        }
+        if self.top.remove(&old) {
+            self.top.insert(new);
+            changed = true;
+        }
+        changed
     }
 }
 
@@ -266,15 +287,7 @@ impl Workspace {
         if old != new
             && let Some(panel) = self.panels.iter_mut().find(|p| p.id == id)
         {
-            panel.order.retain(|&k| k != new);
-            for k in &mut panel.order {
-                if *k == old {
-                    *k = new;
-                }
-            }
-            if panel.top.remove(&old) {
-                panel.top.insert(new);
-            }
+            panel.remap_key(old, new);
         }
         Ok(())
     }
