@@ -690,6 +690,7 @@ impl Canvas {
         let clip = self.optimize_scroll();
         let visible = |b: Bounds| !clip || (b[1] < l.body[3] && b[3] > l.body[1]);
         if visible(bounds)
+            && !v.refresh_blink
             && !item
                 .icon
                 .is_some_and(|ico| self.bitmap(ico, bounds, if item.missing { 0.42 } else { 1. }))
@@ -705,15 +706,18 @@ impl Canvas {
                 Font::Grid,
             )
         };
-        let ink = if item.missing {
+        let mut ink = if item.missing {
             p.warning
         } else {
             p.foreground
         };
+        if v.refresh_blink {
+            ink.a *= 0.35;
+        }
         if visible(name_bounds) {
             self.prepared(name_bounds, face, item.name, ink, false);
         }
-        if item.missing || item.pinned {
+        if !v.refresh_blink && (item.missing || item.pinned) {
             let marker = [
                 bounds[2] - dip(11),
                 bounds[3] - dip(14),
@@ -882,14 +886,18 @@ impl Canvas {
             .header
             .retain(|_, e| e.generation == self.generation);
         // Remove scrolled-out textures immediately and cap the retained cache.
-        let mut budget = 8 * 1024 * 1024;
-        self.icons.retain(|_, entry| {
-            if entry.generation != self.generation || entry.bytes > budget {
-                return false;
-            }
-            budget -= entry.bytes;
-            true
-        });
+        // Keep GPU textures warm across the brief refresh blink frame so the
+        // reveal pass avoids re-uploading unchanged icons.
+        if !v.refresh_blink {
+            let mut budget = 8 * 1024 * 1024;
+            self.icons.retain(|_, entry| {
+                if entry.generation != self.generation || entry.bytes > budget {
+                    return false;
+                }
+                budget -= entry.bytes;
+                true
+            });
+        }
         result
     }
 }

@@ -90,6 +90,8 @@ pub struct View<'a> {
     pub marquee: Option<[i32; 4]>,
     pub hover: Option<Hit>,
     pub focused: Option<usize>,
+    /// Synchronized brief refresh blink (mirrors native Windows desktop refresh).
+    pub refresh_blink: bool,
 }
 
 impl Default for View<'_> {
@@ -121,6 +123,7 @@ impl Default for View<'_> {
             marquee: None,
             hover: None,
             focused: None,
+            refresh_blink: false,
         }
     }
 }

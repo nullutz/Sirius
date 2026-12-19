@@ -207,6 +207,7 @@ pub struct Canvas {
     backdrop: backdrop::Backdrop,
     pub(crate) paints: u64,
     pub(super) icon_updates: sirius_shell::IconUpdates,
+    pub(super) refresh_blink: bool,
     // Opt-in test observation of the exact images handed to the renderer.
     // Weak references must not pin payloads against LRU eviction.
     #[cfg(test)]
@@ -306,6 +307,7 @@ impl Canvas {
             backdrop: backdrop::Backdrop::default(),
             paints: 0,
             icon_updates: Default::default(),
+            refresh_blink: false,
             #[cfg(test)]
             frame_icons: None,
             submitted: submitted::Submitted::default(),
@@ -894,6 +896,7 @@ impl Canvas {
             dragging_selection: self.drag_origin,
             hover: self.hover,
             focused: self.focus,
+            refresh_blink: self.refresh_blink,
             ..Default::default()
         }
     }

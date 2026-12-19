@@ -634,6 +634,7 @@ pub(super) fn make_app(root: PathBuf, desktop: &std::path::Path) -> Result<App, 
         pending_scan: None,
         menu_queue: Default::default(),
         dirty_icons: false,
+        refresh_flash: None,
     })
 }
 /// An empty profile needs its own process before any populated renderer or
