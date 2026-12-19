@@ -3,7 +3,7 @@ use lru::LruCache;
 use sirius_core::IconPixels;
 use sirius_index::IconRevision;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     ffi::OsString,
     io::{self, Read, Write},
     num::NonZeroUsize,
@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         mpsc::{self, Receiver, Sender, SyncSender},
     },
     thread,
@@ -35,6 +35,8 @@ const BYTES: usize = 9 * 1024 * 1024;
 const PREVIEW: u32 = 16;
 const PREVIEW_COUNT: usize = 3072;
 const HELPER_TIMEOUT: Duration = Duration::from_millis(2200);
+const EXTRA_WORKER_IDLE: Duration = Duration::from_secs(20);
+const REQUEST_CAPACITY: usize = 512;
 
 #[derive(Debug)]
 pub struct Icon {
@@ -75,13 +77,13 @@ struct Key {
 }
 
 enum Slot {
-    Ready(Arc<Icon>),
+    Ready { icon: Arc<Icon>, generation: u64 },
     Failed(Instant),
 }
 impl Slot {
     fn bytes(&self) -> usize {
         match self {
-            Self::Ready(i) => i.pixels.len(),
+            Self::Ready { icon, .. } => icon.pixels.len(),
             Self::Failed(_) => 0,
         }
     }
@@ -107,9 +109,16 @@ impl IconUpdates {
 
 struct Pending {
     seen: Instant,
+    generation: u64,
+    in_flight: bool,
     // The cache is the only strong owner. A completed, failed or stale
     // request releases this token before notifying the UI thread.
     live: Arc<()>,
+}
+
+enum Claim {
+    Run(u64),
+    Skip { notify: bool },
 }
 
 // Keep both ends of the request channel alive if the OS refuses the first
@@ -120,11 +129,23 @@ struct Startup {
     retry_at: Option<Instant>,
 }
 
+struct WorkQueue {
+    items: VecDeque<Key>,
+    closed: bool,
+}
+
+fn worker_count() -> usize {
+    thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 4))
+}
+
 struct Cache {
     images: LruCache<Key, Slot>,
-    previews: LruCache<Key, (Instant, Arc<Icon>)>,
+    previews: LruCache<Key, (Instant, Arc<Icon>, u64)>,
     bytes: usize,
+    generation: u64,
     pending: HashMap<Key, Pending>,
+    notify_dirty: bool,
+    last_notify: Instant,
     startup: Option<Startup>,
 }
 impl Cache {
@@ -133,7 +154,10 @@ impl Cache {
             images: LruCache::new(NonZeroUsize::new(1024).unwrap()),
             previews: LruCache::new(NonZeroUsize::new(PREVIEW_COUNT).unwrap()),
             bytes: 0,
+            generation: 0,
             pending: HashMap::new(),
+            notify_dirty: false,
+            last_notify: Instant::now(),
             startup: None,
         }
     }
@@ -141,6 +165,7 @@ impl Cache {
     // work that wasn't requested again within one handler timeout. Dropping
     // a request is not a negative cache entry. A subsequent repaint can
     // immediately request it again if the row is still visible.
+    #[cfg(test)]
     fn discard_stale(&mut self, key: &Key) -> bool {
         if self
             .pending
@@ -152,11 +177,34 @@ impl Cache {
         self.pending.remove(key);
         true
     }
+    fn claim_pending(&mut self, key: &Key) -> Claim {
+        match self.pending.get_mut(key) {
+            None => Claim::Skip { notify: false },
+            Some(job) if job.in_flight => Claim::Skip { notify: false },
+            Some(job) if job.seen.elapsed() >= HELPER_TIMEOUT => {
+                self.pending.remove(key);
+                let empty = self.pending.is_empty();
+                if empty {
+                    self.notify_dirty = false;
+                    self.last_notify = Instant::now();
+                }
+                Claim::Skip { notify: empty }
+            }
+            Some(job) => {
+                job.in_flight = true;
+                Claim::Run(job.generation)
+            }
+        }
+    }
     fn insert(&mut self, key: Key, icon: Option<Icon>) {
         self.pending.remove(&key);
+        let generation = self.generation;
         let slot = icon.map_or_else(
             || Slot::Failed(Instant::now()),
-            |i| Slot::Ready(Arc::new(i)),
+            |icon| Slot::Ready {
+                icon: Arc::new(icon),
+                generation,
+            },
         );
         self.bytes += slot.bytes();
         if let Some((key, old)) = self.images.push(key, slot) {
@@ -169,11 +217,26 @@ impl Cache {
             self.evict(key, old);
         }
     }
+    fn finish(&mut self, key: Key, req_gen: u64, icon: Option<Icon>) -> bool {
+        if self.generation != req_gen {
+            return false;
+        }
+        self.notify_dirty |= icon.is_some();
+        self.insert(key, icon);
+        let empty = self.pending.is_empty();
+        if empty || (self.notify_dirty && self.last_notify.elapsed() >= Duration::from_millis(24)) {
+            self.notify_dirty = false;
+            self.last_notify = Instant::now();
+            true
+        } else {
+            false
+        }
+    }
     fn evict(&mut self, key: Key, old: Slot) {
         self.bytes -= old.bytes();
-        if let Slot::Ready(image) = old {
+        if let Slot::Ready { icon, generation } = old {
             self.previews
-                .put(key, (Instant::now(), Arc::new(image.preview())));
+                .put(key, (Instant::now(), Arc::new(icon.preview()), generation));
         }
     }
 }
@@ -191,18 +254,37 @@ impl Icons {
             .map(|c| (c.bytes, c.previews.len(), c.pending.len()))
             .unwrap_or_default()
     }
-    /// Drop cached icons so the next paint re-queries Shell thumbnails/icons
+    /// Mark cached icons stale so the next paint re-queries Shell thumbnails/icons
+    /// in parallel while retaining prior bitmaps as stale-while-revalidate fallbacks
     /// (for example after an explicit desktop refresh or in-place app update).
-    pub fn invalidate(&self) {
+    pub fn invalidate(&self) -> u64 {
         if let Ok(mut cache) = self.cache.lock() {
-            cache.images.clear();
-            cache.previews.clear();
-            cache.bytes = 0;
+            cache.generation = cache.generation.wrapping_add(1);
             cache.pending.clear();
+            cache.notify_dirty = false;
+            let failed: Vec<Key> = cache
+                .images
+                .iter()
+                .filter_map(|(k, v)| matches!(v, Slot::Failed(_)).then(|| k.clone()))
+                .collect();
+            for key in failed {
+                cache.images.pop(&key);
+            }
+            cache.generation
+        } else {
+            0
         }
     }
+    /// True once all pending icon jobs for `generation` have completed (or a newer
+    /// refresh generation has superseded it).
+    pub fn settled(&self, generation: u64) -> bool {
+        self.cache
+            .lock()
+            .map(|c| c.generation != generation || c.pending.is_empty())
+            .unwrap_or(true)
+    }
     pub fn start(notify: impl Fn() + Send + 'static) -> Self {
-        let (requests, rx) = mpsc::sync_channel::<Key>(256);
+        let (requests, rx) = mpsc::sync_channel::<Key>(REQUEST_CAPACITY);
         let mut initial = Cache::new();
         initial.startup = Some(Startup {
             rx,
@@ -212,6 +294,55 @@ impl Icons {
         let cache = Arc::new(Mutex::new(initial));
         Self::start_worker(&cache, &mut cache.lock().unwrap());
         Self { cache, requests }
+    }
+
+    fn process_key(
+        weak: &std::sync::Weak<Mutex<Cache>>,
+        session: &mut Option<Session>,
+        notify: &Mutex<Box<dyn Fn() + Send>>,
+        key: Key,
+    ) -> bool {
+        let req_gen = {
+            let Some(shared) = weak.upgrade() else {
+                return false;
+            };
+            let Ok(mut cache) = shared.lock() else {
+                return false;
+            };
+            match cache.claim_pending(&key) {
+                Claim::Run(generation) => generation,
+                Claim::Skip { notify: should } => {
+                    drop(cache);
+                    if should && let Ok(cb) = notify.lock() {
+                        cb();
+                    }
+                    return true;
+                }
+            }
+        };
+        if session.is_none() {
+            *session = Session::start().ok();
+        }
+        let icon = match session.as_ref().and_then(|s| s.get(&key)) {
+            Some(icon) => icon,
+            None => {
+                *session = None;
+                None
+            }
+        };
+        let Some(shared) = weak.upgrade() else {
+            return false;
+        };
+        let should_notify = {
+            let Ok(mut cache) = shared.lock() else {
+                return false;
+            };
+            cache.finish(key, req_gen, icon)
+        };
+        if should_notify && let Ok(cb) = notify.lock() {
+            cb();
+        }
+        true
     }
 
     fn start_worker(cache: &Arc<Mutex<Cache>>, locked: &mut Cache) -> bool {
@@ -225,53 +356,104 @@ impl Icons {
                 else {
                     return;
                 };
-                let mut session = None;
-                let mut last = Instant::now();
-                let mut dirty = false;
+                // Wait for the first real request before spawning parallel workers so
+                // empty desktops or disconnected test channels spawn no extra threads.
+                let Ok(first) = rx.recv() else {
+                    return;
+                };
+                let queue = Arc::new((
+                    Mutex::new(WorkQueue {
+                        items: VecDeque::from([first]),
+                        closed: false,
+                    }),
+                    Condvar::new(),
+                ));
+                let notify = Arc::new(Mutex::new(notify));
+                let mut workers = Vec::new();
+                for idx in 0..worker_count() {
+                    let weak = weak.clone();
+                    let queue = queue.clone();
+                    let notify = notify.clone();
+                    let primary = idx == 0;
+                    if let Ok(handle) = thread::Builder::new()
+                        .name(format!("shell-images-{idx}"))
+                        .spawn(move || {
+                            let mut session = None;
+                            loop {
+                                let key = {
+                                    let (lock, cvar) = &*queue;
+                                    let Ok(mut q) = lock.lock() else {
+                                        break;
+                                    };
+                                    loop {
+                                        if let Some(key) = q.items.pop_front() {
+                                            break Some(key);
+                                        }
+                                        if q.closed {
+                                            break None;
+                                        }
+                                        if !primary && session.is_some() {
+                                            let Ok((guard, timeout)) =
+                                                cvar.wait_timeout(q, EXTRA_WORKER_IDLE)
+                                            else {
+                                                break None;
+                                            };
+                                            q = guard;
+                                            if timeout.timed_out() && q.items.is_empty() {
+                                                // Reap extra idle helper processes while keeping
+                                                // worker 0 warm for low steady-state overhead.
+                                                session = None;
+                                            }
+                                        } else {
+                                            let Ok(guard) = cvar.wait(q) else {
+                                                break None;
+                                            };
+                                            q = guard;
+                                        }
+                                    }
+                                };
+                                let Some(key) = key else {
+                                    break;
+                                };
+                                if !Self::process_key(&weak, &mut session, &notify, key) {
+                                    break;
+                                }
+                            }
+                        })
+                    {
+                        workers.push(handle);
+                    }
+                }
+                if workers.is_empty() {
+                    // Graceful fallback if the OS refused every sibling worker thread.
+                    let mut session = None;
+                    let first = queue.0.lock().ok().and_then(|mut q| q.items.pop_front());
+                    if let Some(key) = first
+                        && !Self::process_key(&weak, &mut session, &notify, key)
+                    {
+                        return;
+                    }
+                    while let Ok(key) = rx.recv() {
+                        if !Self::process_key(&weak, &mut session, &notify, key) {
+                            break;
+                        }
+                    }
+                    return;
+                }
                 while let Ok(key) = rx.recv() {
-                    let stale = {
-                        let Some(shared) = weak.upgrade() else {
-                            break;
-                        };
-                        let Ok(mut cache) = shared.lock() else {
-                            break;
-                        };
-                        cache.discard_stale(&key).then(|| cache.pending.is_empty())
-                    };
-                    if let Some(empty) = stale {
-                        if empty {
-                            notify();
-                            dirty = false;
-                            last = Instant::now();
-                        }
-                        continue;
+                    let (lock, cvar) = &*queue;
+                    if let Ok(mut q) = lock.lock() {
+                        q.items.push_back(key);
+                        cvar.notify_one();
                     }
-                    if session.is_none() {
-                        session = Session::start().ok();
-                    }
-                    let icon = match session.as_ref().and_then(|s| s.get(&key)) {
-                        Some(icon) => icon,
-                        None => {
-                            session = None;
-                            None
-                        }
-                    };
-                    let Some(shared) = weak.upgrade() else {
-                        break;
-                    };
-                    dirty |= icon.is_some();
-                    let empty = {
-                        let Ok(mut cache) = shared.lock() else {
-                            break;
-                        };
-                        cache.insert(key, icon);
-                        cache.pending.is_empty()
-                    };
-                    if empty || (dirty && last.elapsed() >= Duration::from_millis(24)) {
-                        notify();
-                        dirty = false;
-                        last = Instant::now();
-                    }
+                }
+                let (lock, cvar) = &*queue;
+                if let Ok(mut q) = lock.lock() {
+                    q.closed = true;
+                    cvar.notify_all();
+                }
+                for handle in workers {
+                    let _ = handle.join();
                 }
             });
         if let Some(startup) = &mut locked.startup {
@@ -330,10 +512,10 @@ impl Icons {
             if let Some(job) = cache.pending.get(&key) {
                 updates.pending.push(Arc::downgrade(&job.live));
             }
-            if let Some(Slot::Ready(icon)) = cache.images.get(&key) {
+            if let Some(Slot::Ready { icon, .. }) = cache.images.get(&key) {
                 return Some(icon.clone());
             }
-            if let Some((_, icon)) = cache.previews.get(&key) {
+            if let Some((_, icon, _)) = cache.previews.get(&key) {
                 return Some(icon.clone());
             }
         }
@@ -365,29 +547,42 @@ impl Icons {
             revision: revision.into(),
         };
         let mut cache = self.cache.lock().ok()?;
+        let current_gen = cache.generation;
+        let mut stale_fallback = None;
         match cache.images.get(&key) {
-            Some(Slot::Ready(icon)) => return Some(icon.clone()),
+            Some(Slot::Ready { icon, generation }) if *generation == current_gen => {
+                return Some(icon.clone());
+            }
+            Some(Slot::Ready { icon, .. }) => {
+                stale_fallback = Some(icon.clone());
+            }
             Some(Slot::Failed(t)) if t.elapsed() < Duration::from_secs(60) => {
-                return cache.previews.peek(&key).map(|(_, image)| image.clone());
+                return cache.previews.peek(&key).map(|(_, image, _)| image.clone());
             }
             _ => (),
         }
-        let preview = cache
-            .previews
-            .get(&key)
-            .map(|(t, image)| (*t, image.clone()));
-        if let Some((t, image)) = &preview
+        let preview = if stale_fallback.is_none() {
+            cache
+                .previews
+                .get(&key)
+                .map(|(t, image, generation)| (*t, image.clone(), *generation))
+        } else {
+            None
+        };
+        if let Some((t, image, generation)) = &preview
+            && *generation == current_gen
             && t.elapsed() < Duration::from_secs(30)
         {
             return Some(image.clone());
         }
+        let fallback = stale_fallback.or_else(|| preview.map(|(_, image, _)| image));
         let now = Instant::now();
         // A transient resource shortage must not disable icons until restart.
         // Only a later visible miss can retry, never a timer or a busy loop.
         if let Some(retry_at) = cache.startup.as_ref().and_then(|job| job.retry_at)
             && (now < retry_at || !Self::start_worker(&self.cache, &mut cache))
         {
-            return preview.map(|(_, image)| image);
+            return fallback;
         }
         if let Some(job) = cache.pending.get_mut(&key) {
             job.seen = now;
@@ -397,13 +592,21 @@ impl Icons {
                 Ok(()) => {
                     let live = Arc::new(());
                     updates.pending.push(Arc::downgrade(&live));
-                    cache.pending.insert(key, Pending { seen: now, live });
+                    cache.pending.insert(
+                        key,
+                        Pending {
+                            seen: now,
+                            generation: current_gen,
+                            in_flight: false,
+                            live,
+                        },
+                    );
                 }
                 Err(mpsc::TrySendError::Full(_)) => updates.full = true,
                 Err(mpsc::TrySendError::Disconnected(_)) => {}
             }
         }
-        preview.map(|(_, image)| image)
+        fallback
     }
 }
 
@@ -1007,7 +1210,7 @@ mod tests {
         });
         cache
             .previews
-            .put(key.clone(), (Instant::now(), preview.clone()));
+            .put(key.clone(), (Instant::now(), preview.clone(), 0));
         cache.insert(key.clone(), None);
         let (requests, rx) = mpsc::sync_channel(1);
         let images = Icons {
@@ -1060,7 +1263,7 @@ mod tests {
             cache
                 .previews
                 .iter()
-                .all(|(_, (_, icon))| icon.pixels.len() <= 1024)
+                .all(|(_, (_, icon, _))| icon.pixels.len() <= 1024)
         );
     }
     #[test]
@@ -1114,5 +1317,74 @@ mod tests {
             "stalled_helper_reaped_ms={:.2}",
             started.elapsed().as_secs_f64() * 1000.0
         );
+    }
+
+    #[test]
+    fn invalidate_retains_stale_fallback_and_tracks_generation_settlement() {
+        let (requests, rx) = mpsc::sync_channel(8);
+        let images = Icons {
+            cache: Arc::new(Mutex::new(Cache::new())),
+            requests,
+        };
+        let path = Path::new("app.lnk");
+        let make = |v| Icon {
+            width: 1,
+            height: 1,
+            pixels: vec![v; 4].into(),
+        };
+        let mut updates = IconUpdates::default();
+        assert!(images.get_tracked(path, 48, 1, &mut updates).is_none());
+        let first_key = rx.try_recv().unwrap();
+        {
+            let mut cache = images.cache.lock().unwrap();
+            assert!(matches!(cache.claim_pending(&first_key), Claim::Run(0)));
+            assert!(matches!(
+                cache.claim_pending(&first_key),
+                Claim::Skip { notify: false }
+            ));
+            assert!(cache.finish(first_key.clone(), 0, Some(make(10))));
+        }
+        assert!(updates.ready());
+        updates.clear();
+        assert_eq!(
+            images.get_tracked(path, 48, 1, &mut updates).unwrap().pixels[0],
+            10
+        );
+        assert!(rx.try_recv().is_err());
+
+        // Invalidate bumps generation while keeping the prior icon as fallback.
+        let gen1 = images.invalidate();
+        assert_eq!(gen1, 1);
+        assert!(images.settled(gen1));
+        let fallback = images
+            .get_tracked(path, 48, 1, &mut updates)
+            .expect("stale-while-revalidate must keep old icon");
+        assert_eq!(fallback.pixels[0], 10);
+        assert!(!images.settled(gen1));
+        assert!(!updates.ready());
+        let refresh_key = rx.try_recv().unwrap();
+
+        // A late completion from generation 0 must be ignored and not settle gen 1.
+        {
+            let mut cache = images.cache.lock().unwrap();
+            assert!(!cache.finish(first_key, 0, Some(make(99))));
+        }
+        assert!(!images.settled(gen1));
+        assert!(!updates.ready());
+
+        // Completing generation 1 replaces the bitmap and settles the batch.
+        {
+            let mut cache = images.cache.lock().unwrap();
+            assert!(matches!(cache.claim_pending(&refresh_key), Claim::Run(1)));
+            assert!(cache.finish(refresh_key, 1, Some(make(42))));
+        }
+        assert!(images.settled(gen1));
+        assert!(updates.ready());
+        updates.clear();
+        assert_eq!(
+            images.get_tracked(path, 48, 1, &mut updates).unwrap().pixels[0],
+            42
+        );
+        assert!(rx.try_recv().is_err());
     }
 }

@@ -90,6 +90,12 @@ struct App {
     pending_scan: Option<Reply>,
     menu_queue: menu_dispatch::Queue,
     dirty_icons: bool,
+    refresh_flash: Option<RefreshFlash>,
+}
+struct RefreshFlash {
+    started: Instant,
+    generation: u64,
+    min_elapsed: bool,
 }
 const TIMER_TOPO: usize = 1;
 const TIMER_AUTO: usize = 2;
@@ -101,6 +107,9 @@ const TIMER_RETURN: usize = 7;
 const TIMER_SETTLED: usize = 8;
 const TIMER_MENU: usize = 9;
 const TIMER_DESKTOP_REFRESH: usize = 10;
+const TIMER_REFRESH_FLASH: usize = 11;
+const REFRESH_FLASH_MIN_MS: u64 = 75;
+const REFRESH_FLASH_MAX_MS: u64 = 180;
 
 impl App {
     fn change_language(&mut self, preference: Option<sirius_i18n::Language>) {
@@ -165,6 +174,7 @@ impl App {
         let replaced = old.is_some_and(|o| o.spaces.document != self.state().spaces.document);
         let switched = replaced || old.is_some_and(|o| o.spaces.id != self.state().spaces.id);
         if switched {
+            self.cancel_refresh_flash();
             self.context_press = None;
             self.recall = false;
             self.pending_scan = None;
@@ -796,6 +806,19 @@ impl App {
                 }
             }
             TIMER_DESKTOP_REFRESH => self.refresh(),
+            TIMER_REFRESH_FLASH => {
+                if let Some(flash) = &mut self.refresh_flash {
+                    flash.min_elapsed = true;
+                    let elapsed = flash.started.elapsed();
+                    let max = std::time::Duration::from_millis(REFRESH_FLASH_MAX_MS);
+                    if self.icons.settled(flash.generation) || elapsed >= max {
+                        self.finish_refresh_flash();
+                    } else {
+                        let remain = max.saturating_sub(elapsed).as_millis().max(1) as u32;
+                        timer(self.owner, TIMER_REFRESH_FLASH, remain);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -861,7 +884,7 @@ impl App {
                     {
                         // Coalesce Explorer's multi-event column/list rebuild during
                         // Windows Desktop right-click -> Refresh into one full refresh.
-                        timer(self.owner, TIMER_DESKTOP_REFRESH, 250);
+                        timer(self.owner, TIMER_DESKTOP_REFRESH, 80);
                     }
                 }
                 WM_TIMER => self.on_timer(w),
@@ -875,10 +898,20 @@ impl App {
                     self.environment()
                 }
                 FRAME if self.clock.ack() => self.frame(),
-                ICONS if !self.dirty_icons => {
-                    self.dirty_icons = true;
-                    if self.drag.is_none() {
-                        timer(h, TIMER_PAINT, 45);
+                ICONS => {
+                    if let Some(flash) = &self.refresh_flash {
+                        let max = std::time::Duration::from_millis(REFRESH_FLASH_MAX_MS);
+                        if flash.min_elapsed
+                            && (self.icons.settled(flash.generation)
+                                || flash.started.elapsed() >= max)
+                        {
+                            self.finish_refresh_flash();
+                        }
+                    } else if !self.dirty_icons {
+                        self.dirty_icons = true;
+                        if self.drag.is_none() {
+                            timer(h, TIMER_PAINT, 45);
+                        }
                     }
                 }
                 WAKE => self.drain_replies(),
@@ -914,7 +947,14 @@ impl App {
                 WHEEL_PAINT => {}
                 WM_DPICHANGED if self.drag.is_none() => self.environment(),
                 WM_CLOSE => self.visibility(id, false),
-                _ => self.input(id, m, w, l),
+                _ => {
+                    if matches!(m, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_LBUTTONDBLCLK)
+                        && self.refresh_flash.is_some()
+                    {
+                        self.finish_refresh_flash();
+                    }
+                    self.input(id, m, w, l)
+                }
             }
             match m {
                 WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONUP | WM_KEYDOWN
@@ -928,6 +968,41 @@ impl App {
     }
     fn paint_panel(&mut self, id: Id) {
         self.render_panel(id, false);
+    }
+    fn cancel_refresh_flash(&mut self) {
+        if self.refresh_flash.take().is_none() {
+            return;
+        }
+        unsafe {
+            KillTimer(self.owner, TIMER_REFRESH_FLASH);
+        }
+        for panel in self.panels.values_mut() {
+            panel.refresh_blink = false;
+        }
+    }
+    fn finish_refresh_flash(&mut self) {
+        if self.refresh_flash.take().is_none() {
+            return;
+        }
+        unsafe {
+            KillTimer(self.owner, TIMER_REFRESH_FLASH);
+        }
+        let ids: Vec<Id> = self
+            .panels
+            .iter_mut()
+            .filter_map(|(&id, p)| {
+                let was_blinking = std::mem::replace(&mut p.refresh_blink, false);
+                (was_blinking || (p.shown && !p.failed && !p.is_widget())).then_some(id)
+            })
+            .collect();
+        for id in ids {
+            if self.panels.get(&id).is_some_and(|p| p.shown && !p.failed) {
+                self.render_panel(id, false);
+            }
+        }
+        if self.icons.stats().2 == 0 {
+            self.dirty_icons = false;
+        }
     }
     fn refresh_materials(&mut self) {
         for panel in self
@@ -1290,6 +1365,7 @@ fn start() -> Result<(), String> {
         pending_scan: None,
         menu_queue: Default::default(),
         dirty_icons: false,
+        refresh_flash: None,
     };
     app.arm_session_end();
     app.schedule();

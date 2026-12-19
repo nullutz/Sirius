@@ -220,6 +220,7 @@ impl App {
         match id {
             1 if self.hidden || self.shell_hid_panels() => self.recall_visible_panels(),
             1 => {
+                self.cancel_refresh_flash();
                 self.hidden = true;
                 self.sync();
             }
@@ -367,14 +368,43 @@ impl App {
         }
     }
     pub(super) fn refresh(&mut self) {
-        self.icons.invalidate();
-        for panel in self.panels.values_mut() {
-            panel.icon_updates.clear();
-            if panel.shown && !panel.failed {
-                repaint(panel.h);
+        let generation = self.icons.invalidate();
+        let _ = self.index.send(Request::Refresh);
+        let ids: Vec<Id> = self
+            .panels
+            .iter()
+            .filter_map(|(&id, p)| (p.shown && !p.failed && !p.is_widget()).then_some(id))
+            .collect();
+        if self.drag.is_some() || ids.is_empty() {
+            for panel in self.panels.values_mut() {
+                panel.icon_updates.clear();
+                if panel.shown && !panel.failed {
+                    repaint(panel.h);
+                }
+            }
+            return;
+        }
+        self.dirty_icons = false;
+        unsafe {
+            KillTimer(self.owner, TIMER_PAINT);
+        }
+        self.refresh_flash = Some(RefreshFlash {
+            started: Instant::now(),
+            generation,
+            min_elapsed: false,
+        });
+        for &id in &ids {
+            if let Some(panel) = self.panels.get_mut(&id) {
+                panel.icon_updates.clear();
+                panel.refresh_blink = true;
             }
         }
-        let _ = self.index.send(Request::Refresh);
+        // Paint every visible panel synchronously in one pass so all icons
+        // blink out together AND immediately enqueue into the parallel pool.
+        for id in ids {
+            self.render_panel(id, false);
+        }
+        timer(self.owner, TIMER_REFRESH_FLASH, REFRESH_FLASH_MIN_MS as u32);
     }
     pub fn visibility(&mut self, id: Id, show: bool) {
         if self.guard.frozen() {
