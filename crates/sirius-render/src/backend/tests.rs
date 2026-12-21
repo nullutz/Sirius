@@ -999,3 +999,286 @@ fn export_previews() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn media_player_and_calendar_panels_render_across_modes_and_themes() -> Result<()> {
+    use crate::{CalendarDay, CalendarEventView, CalendarMode, CalendarView, MediaView};
+
+    // Synthetic rich emerald/teal/cyan 64x64 PBGRA album cover (matching QQ Music live vibe)
+    let mut cover = Vec::with_capacity(64 * 64 * 4);
+    for y in 0..64u32 {
+        for x in 0..64u32 {
+            let r = (24 + (x * 2)).min(255) as u8;
+            let g = (95 + ((63 - y) * 2)).min(255) as u8;
+            let b = (115 + (x + (63 - y))).min(255) as u8;
+            cover.extend_from_slice(&[b, g, r, 255]);
+        }
+    }
+    let art = Icon::new(64, 64, &cover);
+
+    // Soft heavily blurred 32x32 frosted backdrop matching cover palette
+    let mut bg = Vec::with_capacity(32 * 32 * 4);
+    for y in 0..32u32 {
+        for x in 0..32u32 {
+            let r = (30 + x * 2).min(255) as u8;
+            let g = (75 + (31 - y) * 3).min(255) as u8;
+            let b = (88 + (x + (31 - y)) * 2).min(255) as u8;
+            bg.extend_from_slice(&[b, g, r, 255]);
+        }
+    }
+    let bg_art = Icon::new(32, 32, &bg);
+
+    let lyric_lines = [
+        "大风吹 (Live) - 刘惜君/王赫野",
+        "原唱：王赫野",
+        "词：刘涛/圆圆/李坚涛/李浩瑞",
+        "曲：刘涛",
+        "编曲：Martin Tang",
+        "制作人：彭程/汤佩弦",
+        "音乐总监：彭程@金牛studio",
+        "音响总监：何飚",
+        "乐队队长：倪方来@牛班",
+    ];
+
+    let media_playing = MediaView {
+        title: "大风吹 (Live)",
+        artist: "刘惜君/王赫野",
+        album: "天赐的声音 第12期",
+        source: "QQ音乐",
+        sources_count: 2,
+        playing: true,
+        has_session: true,
+        vinyl_angle_deg: 24.0,
+        artwork: Some(art),
+        backdrop_artwork: Some(bg_art),
+        position_ms: 42_000,
+        duration_ms: 223_000,
+        scrubbing: false,
+        show_lyrics: true,
+        lyric_lines: &lyric_lines,
+        lyric_current: Some(1),
+        can_prev: true,
+        can_next: true,
+        can_toggle: true,
+    };
+
+    let mut media_rotated = media_playing;
+    media_rotated.vinyl_angle_deg = 148.0;
+
+    let mut media_scrubbing = media_playing;
+    media_scrubbing.scrubbing = true;
+    media_scrubbing.position_ms = 128_000;
+    media_scrubbing.lyric_current = Some(4);
+
+    let mut media_idle = MediaView::default();
+    media_idle.show_lyrics = true;
+
+    let preview_dir = std::env::var_os("SIRIUS_APPLET_PREVIEW_DIR").map(std::path::PathBuf::from);
+    if let Some(dir) = &preview_dir {
+        let _ = std::fs::create_dir_all(dir);
+    }
+
+    let dump = |name: &str, v: &View<'_>, cpu: &Cpu| {
+        let Some(dir) = &preview_dir else { return };
+        use std::io::Write;
+        let len = (v.width * v.height * 4) as usize;
+        if let Ok(mut out) = std::fs::File::create(dir.join(format!("{name}.bmp"))) {
+            let _ = out.write_all(b"BM");
+            for n in [
+                54 + len as i32,
+                0,
+                54,
+                40,
+                v.width,
+                -v.height,
+                0x200001,
+                0,
+                len as i32,
+                0,
+                0,
+                0,
+                0,
+            ] {
+                let _ = out.write_all(&n.to_le_bytes());
+            }
+            let stride = cpu.dib.capacity.cx as usize * 4;
+            let mut pixels = unsafe {
+                std::slice::from_raw_parts(cpu.dib.bits.cast::<u8>(), stride * v.height as usize)
+            }
+            .chunks_exact(stride)
+            .flat_map(|row| &row[..v.width as usize * 4])
+            .copied()
+            .collect::<Vec<_>>();
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                let weight = 255 - pixel[3] as u16;
+                for (channel, bg) in pixel.iter_mut().zip([46, 36, 28]) {
+                    *channel = channel.saturating_add(((weight * bg + 127) / 255) as u8);
+                }
+                pixel[3] = 255;
+            }
+            let _ = out.write_all(&pixels);
+        }
+    };
+
+    // Verify rotating vinyl produces distinct frame pixels
+    let v_rot1 = View {
+        width: 560,
+        height: 340,
+        dpi: 96,
+        title: "音乐播放器",
+        media: Some(media_playing),
+        dark: true,
+        accent: 0x4f8eff,
+        opacity: 238,
+        ..Default::default()
+    };
+    let cpu1 = Cpu::new(&v_rot1)?;
+    dump("media_dark_large", &v_rot1, &cpu1);
+    let snap1 = unsafe {
+        std::slice::from_raw_parts(cpu1.dib.bits, (cpu1.dib.capacity.cx * v_rot1.height) as usize)
+            .to_vec()
+    };
+
+    let v_rot2 = View {
+        media: Some(media_rotated),
+        ..v_rot1
+    };
+    let cpu2 = Cpu::new(&v_rot2)?;
+    let snap2 = unsafe {
+        std::slice::from_raw_parts(cpu2.dib.bits, (cpu2.dib.capacity.cx * v_rot2.height) as usize)
+            .to_vec()
+    };
+    assert_ne!(snap1, snap2, "rotating vinyl must visibly change rendered pixels");
+
+    // Standard, compact, light, stacked, scrubbing, and idle states
+    for (name, w, h, dark, media) in [
+        ("media_dark_std", 460, 250, true, media_scrubbing),
+        ("media_light_large", 540, 320, false, media_playing),
+        ("media_dark_tall", 260, 360, true, media_playing),
+        ("media_dark_idle", 420, 220, true, media_idle),
+    ] {
+        let v = View {
+            width: w,
+            height: h,
+            dpi: 96,
+            title: "音乐播放器",
+            media: Some(media),
+            dark,
+            accent: 0x4f8eff,
+            opacity: 238,
+            ..Default::default()
+        };
+        let cpu = Cpu::new(&v)?;
+        dump(name, &v, &cpu);
+    }
+
+    // Perpetual Calendar across Compact, DayDetail, TallSplit, WideSplit, Pickers, dark & light
+    let mut days = Vec::with_capacity(42);
+    for i in 0..42usize {
+        let day = ((i % 31) + 1) as u8;
+        let in_month = (1..=31).contains(&i);
+        let (count, colors, clen) = match i {
+            5 => (1, [0x2f80ed, 0, 0, 0], 1),
+            12 => (2, [0x9b51e0, 0x27ae60, 0, 0], 2),
+            18 => (4, [0xeb5757, 0x2f80ed, 0x9b51e0, 0x00a8c6], 4),
+            22 => (3, [0xf2994a, 0x2f80ed, 0x27ae60, 0], 3),
+            _ => (0, [0; 4], 0),
+        };
+        days.push(CalendarDay {
+            year: 2026,
+            month: 12,
+            day,
+            in_month,
+            is_today: i == 22,
+            is_selected: i == 18,
+            is_weekend: i % 7 >= 5,
+            lunar: if i == 22 { "冬至" } else { "十三" },
+            is_festival: i == 22,
+            event_count: count,
+            category_colors: colors,
+            category_len: clen,
+        });
+    }
+    let events = [
+        CalendarEventView {
+            index: 0,
+            title: "版本发布评审",
+            time_label: "09:30–10:30",
+            category_label: "会议",
+            source_label: "Outlook",
+            color: 0x9b51e0,
+            completed: false,
+            readonly: true,
+        },
+        CalendarEventView {
+            index: 1,
+            title: "完成黑胶播放器测试",
+            time_label: "14:00–16:00",
+            category_label: "工作",
+            source_label: "",
+            color: 0x2f80ed,
+            completed: true,
+            readonly: false,
+        },
+        CalendarEventView {
+            index: 2,
+            title: "团队聚餐",
+            time_label: "19:00",
+            category_label: "重要",
+            source_label: "Google",
+            color: 0xeb5757,
+            completed: false,
+            readonly: true,
+        },
+    ];
+    let legend = [
+        ("工作", 0x2f80ed),
+        ("会议", 0x9b51e0),
+        ("个人", 0x27ae60),
+        ("重要", 0xeb5757),
+    ];
+
+    for (name, w, h, dark, mode) in [
+        ("cal_dark_wide", 560, 360, true, CalendarMode::Month),
+        ("cal_light_wide", 560, 360, false, CalendarMode::Month),
+        ("cal_dark_compact", 310, 290, true, CalendarMode::Month),
+        ("cal_dark_detail", 310, 290, true, CalendarMode::DayDetail),
+        ("cal_dark_tall", 330, 480, true, CalendarMode::Month),
+        ("cal_dark_months", 310, 290, true, CalendarMode::MonthPicker),
+        ("cal_dark_years", 310, 290, true, CalendarMode::YearPicker),
+        // Resized from Compact DayDetail to WideSplit -> auto-shows Month + Detail
+        ("cal_resized_split", 560, 360, true, CalendarMode::DayDetail),
+    ] {
+        let cal = CalendarView {
+            view_year: 2026,
+            view_month: 12,
+            selected_date: (2026, 12, 18),
+            selected_header: "12月18日 周五",
+            selected_lunar: "农历十一月初十",
+            mode,
+            week_starts_monday: true,
+            show_lunar: true,
+            weekdays: ["一", "二", "三", "四", "五", "六", "日"],
+            days: &days,
+            events: &events,
+            category_legend: &legend,
+            syncing: false,
+            has_subscriptions: true,
+        };
+        let v = View {
+            width: w,
+            height: h,
+            dpi: 96,
+            title: "日程表",
+            calendar: Some(cal),
+            dark,
+            accent: 0x16a37f,
+            opacity: 235,
+            ..Default::default()
+        };
+        let cpu = Cpu::new(&v)?;
+        dump(name, &v, &cpu);
+    }
+
+    Ok(())
+}

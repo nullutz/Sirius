@@ -203,13 +203,33 @@ fn desktop_root(shell: HWND, h: HWND) -> Option<HWND> {
         if shell == h && class_is(h, "Progman") {
             return Some(h);
         }
-        if class_is(h, "WorkerW") {
-            let view = FindWindowExW(h, NONE, w!("SHELLDLL_DefView"), std::ptr::null());
-            if !view.is_null() && pid(view) == explorer {
-                return Some(h);
-            }
+        if class_is(h, "WorkerW") && contains_def_view(h, explorer, 4) {
+            return Some(h);
         }
         None
+    }
+}
+
+fn contains_def_view(parent: HWND, explorer: u32, depth: u8) -> bool {
+    unsafe {
+        let view = FindWindowExW(parent, NONE, w!("SHELLDLL_DefView"), std::ptr::null());
+        if !view.is_null() && pid(view) == explorer {
+            return true;
+        }
+        if depth == 0 {
+            return false;
+        }
+        let mut child = NONE;
+        for _ in 0..64 {
+            child = FindWindowExW(parent, child, w!("WorkerW"), std::ptr::null());
+            if child.is_null() {
+                break;
+            }
+            if pid(child) == explorer && contains_def_view(child, explorer, depth - 1) {
+                return true;
+            }
+        }
+        false
     }
 }
 

@@ -21,6 +21,7 @@ pub(super) fn read<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
 struct Patch {
     panel_id: Option<Id>,
     title: Option<String>,
+    kind: Option<String>,
     rect: Option<Rect>,
     visible: Option<bool>,
     collapsed: Option<bool>,
@@ -40,6 +41,9 @@ struct Card {
 }
 
 fn create(v: &mut Workspace, t: &Topology) -> Result<Id, String> {
+    if v.locked {
+        return Err(tr("布局已锁定").into());
+    }
     let occupied = v
         .panels
         .iter()
@@ -94,6 +98,26 @@ fn patch(v: &mut Workspace, t: &Topology, op: Patch) -> Result<Id, String> {
         }
     }
     let p = v.panels.iter_mut().find(|p| p.id == id).unwrap();
+    if op.panel_id.is_none()
+        && let Some(kind_name) = op.kind.as_deref()
+    {
+        match kind_name {
+            "virtual" => {}
+            "media_player" => {
+                p.kind = Kind::MediaPlayer(MediaConfig::default());
+                if op.accent.is_none() {
+                    p.accent = Workspace::default_accent(&p.kind);
+                }
+            }
+            "calendar" => {
+                p.kind = Kind::Calendar(CalendarConfig::default());
+                if op.accent.is_none() {
+                    p.accent = Workspace::default_accent(&p.kind);
+                }
+            }
+            _ => return Err(tr("面板参数无效").into()),
+        }
+    }
     if let Some(s) = op.title {
         p.title = s;
     }
@@ -245,8 +269,8 @@ fn apply(c: &Control, v: &mut Workspace, t: &Topology, cmd: &Command) -> Result<
         }
         "create_panel" | "update_panel" => {
             let p: Patch = read(a)?;
-            if tool == "update_panel" && p.panel_id.is_none()
-                || tool == "create_panel" && p.title.is_none()
+            if (tool == "update_panel" && (p.panel_id.is_none() || p.kind.is_some()))
+                || (tool == "create_panel" && p.title.is_none())
             {
                 return Err(tr("面板参数无效").into());
             }
@@ -374,6 +398,8 @@ pub(super) fn resource(session: &Session, t: &Topology, uri: &str) -> Result<Val
             Kind::Folder(_) => "FolderPanel",
             Kind::Virtual => "VirtualPanel",
             Kind::Widget(_) => "WidgetPanel",
+            Kind::MediaPlayer(_) => "MediaPlayerPanel",
+            Kind::Calendar(_) => "CalendarPanel",
         };
         let mut out = json!({"panel_id":p.id,"title":p.display_title(),"type":kind,"rect":rect,"visible":visible,"parked":parked,
         "locked":p.locked,"collapsed":p.collapsed,"list":p.list,"accent":p.accent,"opacity":p.opacity,"radius":p.radius,"icon_size":p.icon_size,
@@ -383,8 +409,17 @@ pub(super) fn resource(session: &Session, t: &Topology, uri: &str) -> Result<Val
             header.h = sirius_render::header_height(dpi);
             out["display_rect"] = json!(header);
         }
-        if details && let Kind::Widget(items) = &p.kind {
-            out["components"] = json!(items)
+        if details {
+            match &p.kind {
+                Kind::Widget(items) => out["components"] = json!(items),
+                Kind::MediaPlayer(cfg) => {
+                    out["media"] = json!({"show_lyrics": cfg.show_lyrics, "preferred_source": cfg.preferred_source});
+                }
+                Kind::Calendar(cfg) => {
+                    out["calendar"] = json!({"week_starts_monday": cfg.week_starts_monday, "show_lunar": cfg.show_lunar});
+                }
+                _ => {}
+            }
         }
         out
     };

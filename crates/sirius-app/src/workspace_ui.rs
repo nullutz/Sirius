@@ -61,6 +61,8 @@ impl App {
         menu.add(5, tr("平铺可见面板…"));
         menu.add(24, tr("管理分类规则…"));
         menu.add(6, tr("新建任务卡片…"));
+        menu.item(15, tr("新建音乐播放器"), !self.guard.frozen(), false);
+        menu.item(16, tr("新建日程表"), !self.guard.frozen(), false);
         menu.item(
             9,
             tr("双击桌面空白处显隐面板"),
@@ -134,6 +136,8 @@ impl App {
                 }
             }
             6 => self.new_card(None),
+            15 => self.create_media_player(None),
+            16 => self.create_calendar_panel(None),
             24 => self.command(24),
             7 => self.global_search(),
             8 if all.len() > 1 => self.next_workspace(),

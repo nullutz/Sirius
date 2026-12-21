@@ -86,7 +86,7 @@ if (-not $layout.ok) { throw "Cannot read the current layout" }
 | 任务 | 工具与参数 |
 | --- | --- |
 | 管理工作空间 | `create_workspace` 需要 `name`，可选用 `template`（`default`、`coding`、`research`、`design` 或 `clean`）或设置 `copy_current: true`。`switch_workspace` 按 `workspace_id` 切换。 |
-| 编辑分组 | `create_panel` 需要 `title`。`update_panel` 和 `delete_panel` 使用 `panel_id` 定位面板。删除面板会保留磁盘文件。 |
+| 编辑分组 | `create_panel` 需要 `title`，并可传入 `kind`（`virtual`、`media_player` 或 `calendar`，默认为 `virtual`）。`update_panel` 和 `delete_panel` 使用 `panel_id` 定位面板。删除面板会保留磁盘文件。 |
 | 保存或恢复布局 | `snapshot_layout` 和 `restore_layout` 需要 `name`。每个工作空间最多可保存 16 份命名布局快照。`delete_layout_snapshot` 同时需要完整名称和 `workspace_id`。 |
 | 更新卡片 | `upsert_widget_content` 需要 `title` 和 `components`。传入 `panel_id` 可替换现有卡片的内容。用 `schema upsert_widget_content` 查看组件类型和字段。 |
 | 合并修改 | `batch` 的 `commands` 数组可包含 1 至 64 条命令，每项格式为 `{"tool":"create_panel","arguments":{"title":"Inbox 2"}}`。修订号和操作标识只填在最外层，每条子命令仍需相应授权。 |
@@ -118,7 +118,7 @@ if (-not $layout.ok) { throw "Cannot read the current layout" }
 
 ## 按名称整理图标
 
-**整理只改变分组和显示顺序，磁盘文件留在原处。** 查询图标和预览逐项修改都需要 L2。这些工具只处理当前工作空间中的内置分组和虚拟分组，不包括文件夹面板和卡片。
+**整理只改变分组和显示顺序，磁盘文件留在原处。** 查询图标和预览逐项修改都需要 L2。这些工具只处理当前工作空间中的内置分组和虚拟分组，不包括文件夹面板、卡片以及特化功能面板（`MediaPlayerPanel`、`CalendarPanel`）。
 
 ```powershell
 .\sirius-cli.exe list_desktop_items

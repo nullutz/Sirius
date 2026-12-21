@@ -1,11 +1,15 @@
 //! Win32 panel rendering. All coordinates in the interaction API are physical client pixels.
 
 mod backend;
+mod calendar;
 mod draw;
 mod layout;
+mod media;
 mod widget;
 pub use backend::{GuideStrip, Renderer, paint_drag_preview};
+pub use calendar::{CalendarDay, CalendarEventView, CalendarHit, CalendarMode, CalendarView};
 pub use layout::{Hit, Layout, Reflow, header_height};
+pub use media::{MediaHit, MediaView};
 pub use widget::{ChecklistItem, Component, WidgetTarget, validate_components};
 
 /// An icon holds premultiplied BGRA pixels, tightly packed from the top left.
@@ -66,6 +70,10 @@ pub struct View<'a> {
     /// A widget replaces the file browser, including file search and selection.
     pub widget: Option<&'a [Component]>,
     pub widget_focus: Option<WidgetTarget>,
+    /// Specialized Music Player applet view.
+    pub media: Option<MediaView<'a>>,
+    /// Specialized Perpetual Calendar applet view.
+    pub calendar: Option<CalendarView<'a>>,
     /// Either the entire result set or the visible slice starting at items_offset.
     pub items: &'a [Item<'a>],
     pub items_offset: usize,
@@ -106,6 +114,8 @@ impl Default for View<'_> {
             status: "",
             widget: None,
             widget_focus: None,
+            media: None,
+            calendar: None,
             items: &[],
             items_offset: 0,
             reflow: &[],

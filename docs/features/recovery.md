@@ -38,7 +38,7 @@ Use **Restore layout** to restore positions, sizes and visibility for eligible p
 
 To restore, choose **Import snapshot** and review the confirmation. **A full import replaces the current workspace collection.** Import only trusted files because Sirius reads the referenced directories. Undo can reverse the layout change. Session workflow bindings are cleared and must be set up again. A full import leaves the automatic desktop takeover preference alone.
 
-Snapshots exclude undo history, client credentials and automation permissions. Session history files and workflow templates cannot be imported as workspace snapshots.
+Snapshots exclude undo history, client credentials, automation permissions, and DPAPI-protected private calendar subscription URLs. Session history files and workflow templates cannot be imported as workspace snapshots.
 
 ## If saving or startup fails
 
@@ -51,6 +51,9 @@ Your profile lives under `%LOCALAPPDATA%\SiriusWorkspace`.
 | `snapshots\` | Locally saved full snapshots |
 | `recovery\` | Recovery records and copies of damaged data |
 | `moves\` | Records of file moves |
+| `applets\` | Local calendar events and cached remote ICS feeds |
+| `credentials\` | Windows DPAPI-protected private calendar subscription URLs |
+| `cache\lyrics\` | Cached synced lyrics for the Music Player panel |
 | `logs\` | Diagnostic logs |
 
 If saving fails, check free disk space and export a snapshot to another location while Sirius is still open. At startup Sirius checks the saved session and history. If none can be loaded, choose a trusted exported snapshot when prompted. Keep profile files, snapshots and logs private. They may reveal paths, panel names or card contents.

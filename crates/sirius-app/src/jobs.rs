@@ -42,6 +42,7 @@ pub enum Reply {
     Saved(u64),
     SaveError(u64, String),
     Snapshot(Result<Snapshot, String>),
+    Applet(crate::applets::AppletEvent),
 }
 
 pub enum Snapshot {

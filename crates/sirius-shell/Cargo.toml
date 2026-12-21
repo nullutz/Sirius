@@ -10,6 +10,7 @@ sirius-core.workspace = true
 lru = "0.18"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sirius-index.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security",

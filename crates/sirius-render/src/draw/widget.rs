@@ -2,7 +2,7 @@ use super::*;
 use crate::{Component, widget::Tone};
 use sirius_i18n::t;
 
-fn button_ink(fill: Color) -> Color {
+pub(super) fn button_ink(fill: Color) -> Color {
     let channel = |c: f32| {
         if c <= 0.04045 {
             c / 12.92

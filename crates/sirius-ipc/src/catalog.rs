@@ -47,7 +47,7 @@ fn components() -> Value {
         object(json!({"type":{"enum":["Header","Text"]},"text":text}),&["type","text"]),
         object(json!({"type":{"const":"KeyValue"},"key":text,"value":text}),&["type","key","value"]),
         object(json!({"type":{"const":"ProgressBar"},"value":{"type":"number","minimum":0,"maximum":1}}),&["type","value"]),
-        object(json!({"type":{"const":"Checklist"},"items":{"type":"array","maxItems":128,"items":item}}),&["type","items"]),
+        object(json!({"type":{"const":"Checklist"},"items":{"type":"array","minItems":1,"maxItems":128,"items":item}}),&["type","items"]),
         object(json!({"type":{"const":"ActionButton"},"action_id":id,"label":text}),&["type","action_id","label"]),
         object(json!({"type":{"const":"Status"},"text":text,"level":{"enum":["info","success","warning","error"],"default":"info"}}),&["type","text"]),
         object(json!({"type":{"const":"Divider"}}),&["type"])
@@ -186,11 +186,13 @@ fn build(lang: Language) -> Vec<Value> {
         json!({"workspace_id":number}),
         &["workspace_id"],
     );
+    let mut create = panel();
+    create["kind"] = json!({"type":"string","enum":["virtual","media_player","calendar"],"default":"virtual"});
     add(
         "create_panel",
         translate(lang, "创建分组面板。"),
         2,
-        panel(),
+        create,
         &["title"],
     );
     let mut update = panel();
@@ -346,7 +348,7 @@ fn build(lang: Language) -> Vec<Value> {
         ),
         2,
         json!({
-            "commands":{"type":"array","minItems":1,"items":command}
+            "commands":{"type":"array","minItems":1,"maxItems":64,"items":command}
         }),
         &["commands"],
     );

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-<assemblyIdentity name="SiriusWorkspace.Setup" version="2.6.3.24" type="win32" processorArchitecture="amd64"/>
+<assemblyIdentity name="SiriusWorkspace.Setup" version="2.7.0.25" type="win32" processorArchitecture="amd64"/>
 <application xmlns="urn:schemas-microsoft-com:asm.v3">
 <windowsSettings>
 <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>

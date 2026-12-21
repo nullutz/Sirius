@@ -19,6 +19,9 @@ enum Gesture {
     Select,
     Files(PressedFile),
     Widget(WidgetTarget, u64),
+    Media(sirius_render::MediaHit),
+    MediaScrub(u16),
+    Calendar(sirius_render::CalendarHit),
     Scroll,
 }
 
@@ -31,6 +34,34 @@ impl Gesture {
             && panel.widget_revision == *revision
             && panel.hit(x, y) == Hit::Widget(*target))
         .then_some(*target)
+    }
+
+    fn media_release(&self, panel: &Canvas, x: i32, y: i32) -> Option<sirius_render::MediaHit> {
+        if !panel.shown {
+            return None;
+        }
+        match self {
+            Self::MediaScrub(permille) => Some(sirius_render::MediaHit::Progress(
+                panel.layout().media_progress_permille(x).unwrap_or(*permille),
+            )),
+            Self::Media(initial) => match panel.hit(x, y) {
+                Hit::Media(b) if *initial == b => Some(b),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn calendar_release(
+        &self,
+        panel: &Canvas,
+        x: i32,
+        y: i32,
+    ) -> Option<sirius_render::CalendarHit> {
+        let Self::Calendar(initial) = self else {
+            return None;
+        };
+        (panel.shown && panel.hit(x, y) == Hit::Calendar(*initial)).then_some(*initial)
     }
 }
 
@@ -524,6 +555,22 @@ impl App {
                         repaint(h);
                         Gesture::Widget(target, p.widget_revision)
                     }
+                    Hit::Media(sirius_render::MediaHit::Progress(permille)) => {
+                        p.media_scrub = Some(permille);
+                        p.hover = Some(Hit::Media(sirius_render::MediaHit::Progress(permille)));
+                        repaint(h);
+                        Gesture::MediaScrub(permille)
+                    }
+                    Hit::Media(target) => {
+                        p.hover = Some(Hit::Media(target));
+                        repaint(h);
+                        Gesture::Media(target)
+                    }
+                    Hit::Calendar(target) => {
+                        p.hover = Some(Hit::Calendar(target));
+                        repaint(h);
+                        Gesture::Calendar(target)
+                    }
                     Hit::Item(i) => {
                         let Some(file) = PressedFile::press(p, i, key(VK_SHIFT), key(VK_CONTROL))
                         else {
@@ -537,7 +584,7 @@ impl App {
                         repaint(h);
                         Gesture::Scroll
                     }
-                    Hit::Body if p.is_widget() => {
+                    Hit::Body if p.is_custom() => {
                         p.widget_focus = None;
                         repaint(h);
                         return;
@@ -612,14 +659,18 @@ impl App {
                         track_leave(h);
                     }
                 }
-                if !self.diagnostic && matches!(hit, Hit::Resize | Hit::TitleText | Hit::Widget(_))
+                if !self.diagnostic
+                    && matches!(
+                        hit,
+                        Hit::Resize | Hit::TitleText | Hit::Widget(_) | Hit::Media(_) | Hit::Calendar(_)
+                    )
                 {
                     unsafe {
                         SetCursor(LoadCursorW(
                             NONE,
                             match hit {
                                 Hit::Resize => IDC_SIZENWSE,
-                                Hit::Widget(_) => IDC_HAND,
+                                Hit::Widget(_) | Hit::Media(_) | Hit::Calendar(_) => IDC_HAND,
                                 _ => IDC_IBEAM,
                             },
                         ));
@@ -636,10 +687,22 @@ impl App {
                     .drag
                     .as_ref()
                     .and_then(|d| d.gesture.widget_release(p, x, y));
+                let media_target = self
+                    .drag
+                    .as_ref()
+                    .and_then(|d| d.gesture.media_release(p, x, y));
+                let cal_target = self
+                    .drag
+                    .as_ref()
+                    .and_then(|d| d.gesture.calendar_release(p, x, y));
                 self.motion(id, x, y, true);
                 self.finish(true);
                 if let Some((component, item)) = target {
                     self.widget_click(id, component, item);
+                } else if let Some(mh) = media_target {
+                    self.media_click(id, mh);
+                } else if let Some(ch) = cal_target {
+                    self.calendar_click(id, ch);
                 }
             }
             WM_CANCELMODE | WM_CAPTURECHANGED | WM_KILLFOCUS
@@ -666,6 +729,40 @@ impl App {
             WM_LBUTTONDBLCLK => match hit {
                 Hit::Item(i) if double_click_target(p, i) => self.open_item(id, i),
                 Hit::Title | Hit::TitleText => self.panel_edit(id, |p| p.collapsed = !p.collapsed),
+                Hit::Calendar(sirius_render::CalendarHit::Day(idx)) => {
+                    self.calendar_click(id, sirius_render::CalendarHit::Day(idx));
+                    if !self
+                        .panels
+                        .get(&id)
+                        .is_some_and(|p| p.layout().calendar_is_compact())
+                    {
+                        self.calendar_click(id, sirius_render::CalendarHit::AddEvent);
+                    }
+                }
+                _ => {}
+            },
+            WM_KEYDOWN if p.is_media() => match w as u16 {
+                VK_ESCAPE if self.drag.is_some() => self.cancel_drag(),
+                _ if self.drag.is_some() => {}
+                VK_SPACE if l & (1 << 30) == 0 => {
+                    self.media_click(id, sirius_render::MediaHit::PlayPause)
+                }
+                VK_LEFT => self.media_click(id, sirius_render::MediaHit::Prev),
+                VK_RIGHT => self.media_click(id, sirius_render::MediaHit::Next),
+                VK_F2 => self.begin_rename(id),
+                VK_APPS => self.panel_menu(id),
+                VK_Z if key(VK_CONTROL) => self.command(6),
+                _ => {}
+            },
+            WM_KEYDOWN if p.is_calendar() => match w as u16 {
+                VK_ESCAPE if self.drag.is_some() => self.cancel_drag(),
+                _ if self.drag.is_some() => {}
+                VK_ESCAPE => self.calendar_click(id, sirius_render::CalendarHit::BackToMonth),
+                VK_LEFT => self.calendar_click(id, sirius_render::CalendarHit::Prev),
+                VK_RIGHT => self.calendar_click(id, sirius_render::CalendarHit::Next),
+                VK_F2 => self.begin_rename(id),
+                VK_APPS => self.panel_menu(id),
+                VK_Z if key(VK_CONTROL) => self.command(6),
                 _ => {}
             },
             WM_KEYDOWN if p.is_widget() => match w as u16 {
@@ -719,7 +816,7 @@ impl App {
                 VK_Z if key(VK_CONTROL) => self.command(6),
                 vk => p.navigate(vk),
             },
-            WM_CHAR if self.drag.is_none() && !p.is_widget() && !key(VK_CONTROL) => {
+            WM_CHAR if self.drag.is_none() && !p.is_custom() && !key(VK_CONTROL) => {
                 if let Some(ch) = char::from_u32(w as u32)
                     && !ch.is_control()
                     && p.search.len() < 256
@@ -772,10 +869,18 @@ impl App {
         }
         match d.gesture {
             Gesture::TitlePress => {}
-            Gesture::Widget(_, _) => {
+            Gesture::Widget(_, _) | Gesture::Media(_) | Gesture::Calendar(_) => {
                 let hit = p.hit(x, y);
                 if p.hover != Some(hit) {
                     p.hover = Some(hit);
+                    repaint(p.h);
+                }
+            }
+            Gesture::MediaScrub(ref mut permille) => {
+                if let Some(next) = p.layout().media_progress_permille(x) {
+                    *permille = next;
+                    p.media_scrub = Some(next);
+                    p.hover = Some(Hit::Media(sirius_render::MediaHit::Progress(next)));
                     repaint(p.h);
                 }
             }
@@ -942,6 +1047,7 @@ impl App {
         if let Some(p) = self.panels.get_mut(&id) {
             p.drag_origin = false;
             p.marquee = None;
+            p.media_scrub = None;
             repaint(p.h);
             if matches!(d.gesture, Gesture::Move | Gesture::Resize) {
                 previous_size = Some((p.rect.w, p.rect.h, p.dpi));

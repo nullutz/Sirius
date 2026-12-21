@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod applets;
 #[cfg(test)]
 mod capture;
 mod commands;
@@ -91,6 +92,7 @@ struct App {
     menu_queue: menu_dispatch::Queue,
     dirty_icons: bool,
     refresh_flash: Option<RefreshFlash>,
+    applets: applets::Applets,
 }
 struct RefreshFlash {
     started: Instant,
@@ -110,6 +112,8 @@ const TIMER_DESKTOP_REFRESH: usize = 10;
 const TIMER_REFRESH_FLASH: usize = 11;
 const REFRESH_FLASH_MIN_MS: u64 = 75;
 const REFRESH_FLASH_MAX_MS: u64 = 180;
+const TIMER_MEDIA: usize = 12;
+const TIMER_CALENDAR_SYNC: usize = 13;
 
 impl App {
     fn change_language(&mut self, preference: Option<sirius_i18n::Language>) {
@@ -132,6 +136,7 @@ impl App {
                 repaint(panel.h);
             }
         }
+        self.refresh_calendar_frames();
         if let Some(tray) = &self.tray {
             tray.update(self);
             tray.register();
@@ -232,16 +237,16 @@ impl App {
         self.persist();
         if replaced
             || old.is_none_or(|o| {
-                // Widget content and progress do not affect file membership.
+                // Widget and applet content do not affect file membership.
                 o.panels
                     .iter()
-                    .filter(|p| !matches!(p.kind, Kind::Widget(_)))
+                    .filter(|p| !p.is_custom())
                     .map(|p| (p.id, &p.kind, p.sort, &p.order, &p.top))
                     .ne(self
                         .state()
                         .panels
                         .iter()
-                        .filter(|p| !matches!(p.kind, Kind::Widget(_)))
+                        .filter(|p| !p.is_custom())
                         .map(|p| (p.id, &p.kind, p.sort, &p.order, &p.top)))
                     || o.rules != self.state().rules
                     || o.pins != self.state().pins
@@ -269,6 +274,8 @@ impl App {
         }
         let desktop = std::cell::OnceCell::new();
         let s = self.session.live.clone();
+        self.applets
+            .sync_services(&s, &self.root, &self.sink, self.diagnostic);
         self.panels.retain(|id, _| s.panel(*id).is_some());
         for (ordinal, cfg) in s.panels.iter().enumerate() {
             let id = cfg.id;
@@ -351,6 +358,21 @@ impl App {
                 desktop_return::place_above_desktop(canvas.h, root);
             }
             canvas.update(cfg, &s, rect, show, dpi);
+            if matches!(cfg.kind, Kind::MediaPlayer(_)) {
+                canvas.live_media = Some(panel::LiveMedia {
+                    snapshot: self.applets.media.snapshot.clone(),
+                    lyrics: self.applets.media.lyrics.clone(),
+                    pos_ms: self.applets.media.effective_position_ms(),
+                    angle_deg: self.applets.media.vinyl_angle_deg,
+                });
+            } else if let Kind::Calendar(cal_cfg) = &cfg.kind {
+                let state = self.applets.calendar_state_mut(id).clone();
+                canvas.live_calendar = Some(self.applets.calendar.build_frame(
+                    &state,
+                    cal_cfg.week_starts_monday,
+                    cal_cfg.show_lunar,
+                ));
+            }
             if let Some(form) = &self.settings {
                 form.apply_preview(&mut canvas.cfg);
             }
@@ -391,6 +413,7 @@ impl App {
         if self.settings.is_some() {
             timer(self.owner, TIMER_SETTINGS, 180);
         }
+        self.sync_applet_timers();
     }
     fn reply(&mut self, msg: Reply) {
         // While dragging, coalesce visual changes only. A later successful
@@ -476,7 +499,7 @@ impl App {
                     }
                 }
                 for (id, p) in &mut self.panels {
-                    if matches!(p.cfg.kind, Kind::Widget(_)) {
+                    if p.is_custom() {
                         continue;
                     }
                     let msg = match &p.cfg.kind {
@@ -624,6 +647,7 @@ impl App {
                     self.sink.launch(path, true);
                 }
             }
+            Reply::Applet(ev) => self.handle_applet_event(ev),
         }
     }
     fn schedule(&self) {
@@ -818,6 +842,12 @@ impl App {
                         timer(self.owner, TIMER_REFRESH_FLASH, remain);
                     }
                 }
+            }
+            TIMER_MEDIA => self.on_media_tick(),
+            TIMER_CALENDAR_SYNC => {
+                self.applets.calendar.sync_now(self.sink.clone());
+                self.applets.calendar_sync_armed = false;
+                self.sync_applet_timers();
             }
             _ => {}
         }
@@ -1175,12 +1205,16 @@ impl App {
             menu_dispatch::retiring(self.owner);
         }
         self.commit_rename();
+        if !self.diagnostic {
+            sirius_shell::cancel_takeover(&self.root.join("recovery"));
+        }
         self.auto.stop();
         self.restore_inner(!ended);
         let _ = self.index.send(Request::Quit);
         self.settings = None;
         self.search = None;
         self.control.stop();
+        self.applets.stop();
         self.desktop_click = None;
         self.panels.clear();
         self.tray = None;
@@ -1320,6 +1354,7 @@ fn start() -> Result<(), String> {
     let taskbar = unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) };
     let tray =
         tray::Tray::start(sink.clone()).map_err(|e| sirius_i18n::tf!("无法创建托盘窗口。{e}"))?;
+    let applets = applets::Applets::new(root.clone());
     let mut app = App {
         owner,
         diagnostic: false,
@@ -1366,6 +1401,7 @@ fn start() -> Result<(), String> {
         menu_queue: Default::default(),
         dirty_icons: false,
         refresh_flash: None,
+        applets,
     };
     app.arm_session_end();
     app.schedule();

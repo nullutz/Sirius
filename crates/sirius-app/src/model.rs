@@ -16,11 +16,44 @@ pub type Id = u64;
 pub(crate) const MAX_PANELS: usize = 128;
 pub use sirius_core::MIN_PANEL_DIP;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MediaConfig {
+    pub show_lyrics: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preferred_source: Option<String>,
+}
+impl Default for MediaConfig {
+    fn default() -> Self {
+        Self {
+            show_lyrics: true,
+            preferred_source: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalendarConfig {
+    pub week_starts_monday: bool,
+    pub show_lunar: bool,
+}
+impl Default for CalendarConfig {
+    fn default() -> Self {
+        Self {
+            week_starts_monday: true,
+            show_lunar: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
     Builtin(Category),
     Virtual,
     Folder(PathBuf),
     Widget(Vec<sirius_render::Component>),
+    MediaPlayer(MediaConfig),
+    Calendar(CalendarConfig),
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Sort {
@@ -64,6 +97,17 @@ impl Panel {
 
     pub fn hides_when_empty(&self) -> bool {
         matches!(self.kind, Kind::Builtin(c) if c != Category::Inbox)
+    }
+
+    pub fn is_applet(&self) -> bool {
+        matches!(self.kind, Kind::MediaPlayer(_) | Kind::Calendar(_))
+    }
+
+    pub fn is_custom(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Widget(_) | Kind::MediaPlayer(_) | Kind::Calendar(_)
+        )
     }
 }
 
@@ -193,6 +237,38 @@ impl Workspace {
         }
         Some(self.add(title, Kind::Virtual))
     }
+    /// Create a specialized applet panel (Music Player or Calendar) with its
+    /// ideal initial size, default accent, and non-overlapping screen placement.
+    pub fn new_applet(
+        &mut self,
+        topology: &Topology,
+        frozen: bool,
+        anchor: Rect,
+        occupied: &[Rect],
+        title: String,
+        kind: Kind,
+        preferred_dip: (i32, i32),
+    ) -> Option<Id> {
+        if frozen
+            || !topology.valid()
+            || self.panels.len() >= MAX_PANELS
+            || self.next >= u64::MAX - 1
+            || !anchor.valid()
+        {
+            return None;
+        }
+        let screen = topology.target(anchor, None);
+        let rect = applet_rect(screen, anchor, occupied, preferred_dip);
+        if !self.layouts.commit(topology, self.next, rect, true) {
+            return None;
+        }
+        let accent = Self::default_accent(&kind);
+        let id = self.add(title, kind);
+        if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
+            p.accent = accent;
+        }
+        Some(id)
+    }
     pub fn default_accent(kind: &Kind) -> u32 {
         match kind {
             Kind::Builtin(category) => match category {
@@ -205,6 +281,8 @@ impl Workspace {
                 Category::Folders => 0xe7b653,
                 Category::Inbox => 0x849bbb,
             },
+            Kind::MediaPlayer(_) => 0x9b6bff,
+            Kind::Calendar(_) => 0x2fa89c,
             _ => Panel::default().accent,
         }
     }
@@ -452,6 +530,21 @@ fn group_rect(screen: &Monitor, anchor: Rect, occupied: &[Rect]) -> Rect {
         .unwrap_or(work)
 }
 
+fn applet_rect(screen: &Monitor, anchor: Rect, occupied: &[Rect], preferred_dip: (i32, i32)) -> Rect {
+    let work = screen.work;
+    let dip = |n: i32| (n * screen.dpi as i32 + 48) / 96;
+    let base = group_rect(screen, anchor, occupied);
+    let w = dip(preferred_dip.0).clamp(dip(MIN_PANEL_DIP.0.into()), work.w);
+    let h = dip(preferred_dip.1).clamp(dip(MIN_PANEL_DIP.1.into()), work.h);
+    Rect {
+        x: base.x,
+        y: base.y,
+        w,
+        h,
+    }
+    .clamped(work)
+}
+
 pub(crate) fn path_key(path: &std::path::Path) -> String {
     path.to_string_lossy().to_lowercase()
 }
@@ -499,6 +592,11 @@ impl Workspace {
                         Kind::Virtual => true,
                         Kind::Folder(path) => valid_path(path),
                         Kind::Widget(items) => sirius_render::validate_components(items).is_ok(),
+                        Kind::MediaPlayer(cfg) => cfg
+                            .preferred_source
+                            .as_ref()
+                            .is_none_or(|s| s.len() <= 256 && !s.contains('\0')),
+                        Kind::Calendar(_) => true,
                     }
             })
             && builtin.contains(&Category::Inbox)

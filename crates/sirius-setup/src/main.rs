@@ -128,6 +128,10 @@ fn run(uninstall: bool, silent: bool) -> io::Result<()> {
         files::validate_payload(PAYLOAD)?;
     }
 
+    if !installed_copy {
+        cleanup_stale_uninstallers(Some(&setup));
+    }
+
     if installed_copy {
         // The installed executable cannot delete its own mapped image. Run the
         // same bytes from a random temporary file and leave this process.
@@ -195,20 +199,43 @@ fn run(uninstall: bool, silent: bool) -> io::Result<()> {
     Ok(())
 }
 
+fn cleanup_stale_uninstallers(current: Option<&Path>) {
+    let Ok(entries) = fs::read_dir(env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if current.is_some_and(|cur| cur == path) {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.starts_with("Sirius-Uninstall-") && name.ends_with(".exe") {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
 fn relaunch_uninstaller(source: &Path, silent: bool) -> io::Result<()> {
+    cleanup_stale_uninstallers(None);
     let file = tempfile::Builder::new()
         .prefix("Sirius-Uninstall-")
         .suffix(".exe")
         .tempfile()?;
     let path = file.into_temp_path();
     fs::copy(source, &path)?;
-    let mut child = Command::new(&path);
+    // Windows refuses to delete a running mapped EXE, so keep the staged copy
+    // explicitly and sweep stale copies on subsequent installer/uninstaller runs.
+    let staged = path.keep().map_err(|e| e.error)?;
+    let mut child = Command::new(&staged);
     child.arg("/uninstall").current_dir(env::temp_dir());
     if silent {
         child.arg("/S");
     }
-    child.spawn()?;
-    // Rust requests deletion of the temporary image when the handle closes.
-    drop(path);
+    if let Err(err) = child.spawn() {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
     Ok(())
 }
