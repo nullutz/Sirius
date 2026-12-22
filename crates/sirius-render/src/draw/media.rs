@@ -262,55 +262,43 @@ impl Canvas {
                 );
             }
 
-            // Always render a refined scrub thumb; enlarge + halo when hovered or dragging!
-            let active_scrub =
-                m.scrubbing || matches!(v.hover, Some(Hit::Media(MediaHit::Progress(_))));
-            let knob_x = (pr[0] + fill_w).clamp(pr[0], pr[2]) as f32;
-            let knob_y = (pr[1] + pr[3]) as f32 * 0.5;
-            let kr = dip(if m.scrubbing {
-                6
-            } else if active_scrub {
-                5
-            } else {
-                3
-            }) as f32;
-            unsafe {
-                if active_scrub {
-                    self.brush.SetColor(&Color {
-                        a: if m.scrubbing { 0.34 } else { 0.22 },
-                        ..bar_color
+            // Only draw the draggable scrub thumb when the active player supports seeking
+            if m.can_seek {
+                let active_scrub =
+                    m.scrubbing || matches!(v.hover, Some(Hit::Media(MediaHit::Progress(_))));
+                let knob_x = (pr[0] + fill_w).clamp(pr[0], pr[2]) as f32;
+                let knob_y = (pr[1] + pr[3]) as f32 * 0.5;
+                let kr = dip(if m.scrubbing {
+                    6
+                } else if active_scrub {
+                    5
+                } else {
+                    3
+                }) as f32;
+                unsafe {
+                    if active_scrub {
+                        self.brush.SetColor(&Color {
+                            a: if m.scrubbing { 0.34 } else { 0.22 },
+                            ..bar_color
+                        });
+                        self.target.FillEllipse(
+                            &D2D1_ELLIPSE {
+                                point: Vector2 {
+                                    x: knob_x,
+                                    y: knob_y,
+                                },
+                                radiusX: kr + dip(4) as f32,
+                                radiusY: kr + dip(4) as f32,
+                            },
+                            &self.brush,
+                        );
+                    }
+                    self.brush.SetColor(&if v.dark {
+                        rgba(0xffffff, 0.96)
+                    } else {
+                        bar_color
                     });
                     self.target.FillEllipse(
-                        &D2D1_ELLIPSE {
-                            point: Vector2 {
-                                x: knob_x,
-                                y: knob_y,
-                            },
-                            radiusX: kr + dip(4) as f32,
-                            radiusY: kr + dip(4) as f32,
-                        },
-                        &self.brush,
-                    );
-                }
-                self.brush.SetColor(&if v.dark {
-                    rgba(0xffffff, 0.96)
-                } else {
-                    bar_color
-                });
-                self.target.FillEllipse(
-                    &D2D1_ELLIPSE {
-                        point: Vector2 {
-                            x: knob_x,
-                            y: knob_y,
-                        },
-                        radiusX: kr,
-                        radiusY: kr,
-                    },
-                    &self.brush,
-                );
-                if v.dark {
-                    self.brush.SetColor(&bar_color);
-                    self.target.DrawEllipse(
                         &D2D1_ELLIPSE {
                             point: Vector2 {
                                 x: knob_x,
@@ -320,9 +308,23 @@ impl Canvas {
                             radiusY: kr,
                         },
                         &self.brush,
-                        1.2,
-                        None,
                     );
+                    if v.dark {
+                        self.brush.SetColor(&bar_color);
+                        self.target.DrawEllipse(
+                            &D2D1_ELLIPSE {
+                                point: Vector2 {
+                                    x: knob_x,
+                                    y: knob_y,
+                                },
+                                radiusX: kr,
+                                radiusY: kr,
+                            },
+                            &self.brush,
+                            1.2,
+                            None,
+                        );
+                    }
                 }
             }
 
@@ -332,6 +334,27 @@ impl Canvas {
             if let Some(tr) = ml.time_right {
                 self.text(tr, Font::SmallCenter, &format_time(m.duration_ms), sub_ink);
             }
+        }
+
+        // Brief transient inline notice pill (e.g. when a player does not expose SMTC seek)
+        if !m.notice.is_empty() && ml.dock_rect[1] > l.body[1] + dip(26) {
+            let max_w = (ml.dock_rect[2] - ml.dock_rect[0] - dip(24)).max(dip(80));
+            let pill_w = (m.notice.chars().count() as i32 * dip(11) + dip(24))
+                .clamp(dip(120), max_w);
+            let mid_x = (ml.dock_rect[0] + ml.dock_rect[2]) / 2;
+            let pill = [
+                mid_x - pill_w / 2,
+                ml.dock_rect[1] - dip(25),
+                mid_x + pill_w / 2,
+                ml.dock_rect[1] - dip(4),
+            ];
+            let pill_bg = if v.dark {
+                rgba(0x141923, 0.90)
+            } else {
+                rgba(0xffffff, 0.92)
+            };
+            self.surface(pill, dip(10), Some(pill_bg), Some(p.border));
+            self.text(pill, Font::SmallCenter, m.notice, p.foreground);
         }
     }
 

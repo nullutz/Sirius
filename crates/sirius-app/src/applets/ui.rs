@@ -46,6 +46,7 @@ impl App {
     pub(crate) fn refresh_media_frames(&mut self) {
         let pos_ms = self.applets.media.effective_position_ms();
         let angle_deg = self.applets.media.vinyl_angle_deg;
+        let notice = self.applets.media.active_notice();
         for panel in self.panels.values_mut() {
             if matches!(panel.cfg.kind, Kind::MediaPlayer(_)) {
                 panel.live_media = Some(LiveMedia {
@@ -53,6 +54,7 @@ impl App {
                     lyrics: self.applets.media.lyrics.clone(),
                     pos_ms,
                     angle_deg,
+                    notice: notice.clone(),
                 });
                 if panel.shown && !panel.failed {
                     repaint(panel.h);
@@ -95,22 +97,28 @@ impl App {
             .any(|p| p.shown && !p.failed && !p.cfg.collapsed && p.is_media());
         let playing = self.applets.media.snapshot.playing;
         let low_power = self.state().render.low_power;
+        let notice_ms = self.applets.media.notice_remaining_ms();
         let want_media_timer = any_media_visible
-            && playing
-            && (!low_power
-                || self.panels.values().any(|p| {
-                    p.shown
-                        && !p.cfg.collapsed
-                        && matches!(&p.cfg.kind, Kind::MediaPlayer(c) if c.show_lyrics)
-                }));
+            && (notice_ms.is_some()
+                || (playing
+                    && (!low_power
+                        || self.panels.values().any(|p| {
+                            p.shown
+                                && !p.cfg.collapsed
+                                && matches!(&p.cfg.kind, Kind::MediaPlayer(c) if c.show_lyrics)
+                        }))));
         if want_media_timer {
-            let interval = if low_power {
+            let interval = if !playing {
+                notice_ms.unwrap_or(500)
+            } else if low_power {
                 let pos = self.applets.media.effective_position_ms();
-                self.applets
+                let lyric_wait = self
+                    .applets
                     .media
                     .lyrics
                     .next_change_ms(pos)
-                    .map_or(1000, |d| (d.min(2000) as u32).max(200))
+                    .map_or(1000, |d| (d.min(2000) as u32).max(200));
+                notice_ms.map_or(lyric_wait, |n| lyric_wait.min(n))
             } else {
                 33
             };
@@ -267,11 +275,22 @@ impl App {
             }
             MediaHit::Next => self.applets.media.send(MediaAction::Next),
             MediaHit::Progress(permille) => {
-                self.applets.media.apply_local_seek(permille);
-                self.applets
-                    .media
-                    .send(MediaAction::SeekPermille(permille));
+                if self.applets.media.snapshot.can_seek {
+                    self.applets.media.apply_local_seek(permille);
+                    self.applets
+                        .media
+                        .send(MediaAction::SeekPermille(permille));
+                    self.refresh_media_frames();
+                } else {
+                    self.applets.media.show_seek_unsupported_notice();
+                    self.refresh_media_frames();
+                    self.sync_applet_timers();
+                }
+            }
+            MediaHit::ProgressReadOnly => {
+                self.applets.media.show_seek_unsupported_notice();
                 self.refresh_media_frames();
+                self.sync_applet_timers();
             }
             MediaHit::LyricsToggle => {
                 self.panel_edit(id, |p| {

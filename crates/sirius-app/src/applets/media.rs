@@ -4,6 +4,7 @@ use super::lyrics::{self, ParsedLyrics};
 use super::AppletEvent;
 use crate::jobs::{Reply, Sink};
 use sirius_core::IconPixels;
+use sirius_i18n::{t as tr, tf};
 use std::{
     path::PathBuf,
     sync::{
@@ -26,6 +27,7 @@ use windows::{
         Graphics::Imaging::*,
         System::{
             Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+            SystemInformation::GetSystemTimeAsFileTime,
             Threading::{
                 OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
                 QueryFullProcessImageNameW,
@@ -56,6 +58,7 @@ pub struct MediaSnapshot {
     pub can_prev: bool,
     pub can_next: bool,
     pub can_toggle: bool,
+    pub can_seek: bool,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub timeline_live: bool,
@@ -79,6 +82,7 @@ impl Default for MediaSnapshot {
             can_prev: false,
             can_next: false,
             can_toggle: false,
+            can_seek: false,
             position_ms: 0,
             duration_ms: 0,
             timeline_live: false,
@@ -117,6 +121,9 @@ pub struct MediaService {
     local_track: String,
     local_accum_ms: u64,
     local_started_at: Option<Instant>,
+    // Hold an optimistic seek target briefly until async SMTC confirms the new timeline.
+    pending_seek: Option<(Instant, u64)>,
+    notice: Option<(Instant, String)>,
     pub vinyl_angle_deg: f32,
     vinyl_last_tick: Option<Instant>,
 }
@@ -132,6 +139,8 @@ impl Default for MediaService {
             local_track: String::new(),
             local_accum_ms: 0,
             local_started_at: None,
+            pending_seek: None,
+            notice: None,
             vinyl_angle_deg: 0.0,
             vinyl_last_tick: None,
         }
@@ -171,16 +180,38 @@ impl MediaService {
         }
     }
 
-    pub fn apply_snapshot(&mut self, snap: MediaSnapshot) {
+    pub fn apply_snapshot(&mut self, mut snap: MediaSnapshot) {
         let now = Instant::now();
         if self.local_track != snap.track_key {
             self.local_track.clone_from(&snap.track_key);
             self.local_accum_ms = snap.position_ms;
             self.local_started_at = snap.playing.then_some(now);
+            self.pending_seek = None;
             if self.lyrics_track != snap.track_key {
                 self.lyrics = ParsedLyrics::default();
             }
         } else {
+            // Reconcile pending SMTC seek so stale pre-seek snapshots during async
+            // audio buffering never snap the progress bar back prematurely.
+            if let Some((seek_at, target_ms)) = self.pending_seek {
+                let expected = if snap.playing {
+                    target_ms.saturating_add(seek_at.elapsed().as_millis() as u64)
+                } else {
+                    target_ms
+                };
+                if snap.position_ms.abs_diff(expected) <= 2_500 {
+                    self.pending_seek = None;
+                } else if seek_at.elapsed() < Duration::from_millis(1_500) {
+                    snap.position_ms = if snap.duration_ms > 0 {
+                        expected.min(snap.duration_ms)
+                    } else {
+                        expected
+                    };
+                    snap.captured_at = now;
+                } else {
+                    self.pending_seek = None;
+                }
+            }
             if snap.timeline_live {
                 self.local_accum_ms = snap.position_ms;
                 self.local_started_at = snap.playing.then_some(now);
@@ -222,16 +253,45 @@ impl MediaService {
     }
 
     pub fn apply_local_seek(&mut self, permille: u16) {
-        if self.snapshot.duration_ms == 0 {
+        if self.snapshot.duration_ms == 0 || !self.snapshot.can_seek {
             return;
         }
         let target_ms =
             (self.snapshot.duration_ms as u128 * u128::from(permille.min(1000)) / 1000) as u64;
         let now = Instant::now();
+        self.pending_seek = Some((now, target_ms));
         self.snapshot.position_ms = target_ms;
         self.snapshot.captured_at = now;
         self.local_accum_ms = target_ms;
         self.local_started_at = self.snapshot.playing.then_some(now);
+    }
+
+    pub fn show_seek_unsupported_notice(&mut self) {
+        let source = if self.snapshot.source_name.is_empty() {
+            tr("音乐播放器").to_owned()
+        } else {
+            self.snapshot.source_name.clone()
+        };
+        self.notice = Some((
+            Instant::now() + Duration::from_millis(3_500),
+            tf!("{}未开放系统进度拖动", source),
+        ));
+    }
+
+    pub fn active_notice(&mut self) -> String {
+        if let Some((until, msg)) = &self.notice {
+            if Instant::now() < *until {
+                return msg.clone();
+            }
+            self.notice = None;
+        }
+        String::new()
+    }
+
+    pub fn notice_remaining_ms(&self) -> Option<u32> {
+        let (until, _) = self.notice.as_ref()?;
+        let now = Instant::now();
+        (*until > now).then(|| (until.saturating_duration_since(now).as_millis() as u32).max(50))
     }
 
     pub fn effective_position_ms(&self) -> u64 {
@@ -484,12 +544,14 @@ fn run_worker(
                 snap.source_name = name;
                 snap.playing = playing;
 
+                let mut seek_enabled = false;
                 if let Ok(info) = sess.GetPlaybackInfo()
                     && let Ok(ctrl) = info.Controls()
                 {
                     snap.can_toggle = ctrl.IsPlayPauseToggleEnabled().unwrap_or(true);
                     snap.can_prev = ctrl.IsPreviousEnabled().unwrap_or(true);
                     snap.can_next = ctrl.IsNextEnabled().unwrap_or(true);
+                    seek_enabled = ctrl.IsPlaybackPositionEnabled().unwrap_or(false);
                 } else {
                     snap.can_toggle = true;
                     snap.can_prev = true;
@@ -497,10 +559,34 @@ fn run_worker(
                 }
 
                 if let Ok(tl) = sess.GetTimelineProperties() {
-                    let pos = tl.Position().map(|t| (t.duration.max(0) / 10_000) as u64).unwrap_or(0);
-                    let end = tl.EndTime().map(|t| (t.duration.max(0) / 10_000) as u64).unwrap_or(0);
+                    let mut pos = tl
+                        .Position()
+                        .map(|t| (t.duration.max(0) / 10_000) as u64)
+                        .unwrap_or(0);
+                    let end = tl
+                        .EndTime()
+                        .map(|t| (t.duration.max(0) / 10_000) as u64)
+                        .unwrap_or(0);
+                    let min_seek = tl.MinSeekTime().map(|t| t.duration.max(0)).unwrap_or(0);
+                    let max_seek = tl.MaxSeekTime().map(|t| t.duration.max(0)).unwrap_or(0);
+                    // Compensate SMTC Position by (now - LastUpdatedTime) while playing so
+                    // mid-song attach and lyrics stay synced to the millisecond.
+                    if playing
+                        && end > 0
+                        && let Ok(updated) = tl.LastUpdatedTime()
+                        && updated.universal_time > 0
+                    {
+                        let now_ft = now_utc_filetime_100ns();
+                        if now_ft > updated.universal_time {
+                            let delta_ms = ((now_ft - updated.universal_time) / 10_000) as u64;
+                            if delta_ms <= end.max(3_600_000) {
+                                pos = pos.saturating_add(delta_ms).min(end);
+                            }
+                        }
+                    }
                     snap.position_ms = pos;
                     snap.duration_ms = end;
+                    snap.can_seek = seek_enabled && (max_seek > min_seek || end > 0);
                     snap.timeline_live = end > 0 && (pos > 0 || !playing);
                 }
 
@@ -590,21 +676,31 @@ fn run_worker(
     };
 
     let mut current_session = refresh(&preferred, false);
+    let mut verify_seek_at: Option<Instant> = None;
 
     loop {
-        // Only poll every 4s if no SMTC session exists (so QQ Music window fallback
-        // stays responsive when user opens QQ Music later); otherwise block with 0 wakeups.
-        let cmd = if current_session.is_none() {
-            match rx.recv_timeout(Duration::from_secs(4)) {
-                Ok(c) => c,
-                Err(mpsc::RecvTimeoutError::Timeout) => WorkerCmd::Refresh,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            }
+        // Block with 0 wakeups when SMTC session exists, unless waiting on a
+        // post-seek verification check or polling for QQ Music window fallback.
+        let timeout = if let Some(deadline) = verify_seek_at {
+            Some(deadline.saturating_duration_since(Instant::now()))
+        } else if current_session.is_none() {
+            Some(Duration::from_secs(4))
         } else {
-            match rx.recv() {
+            None
+        };
+        let cmd = match timeout {
+            Some(wait) => match rx.recv_timeout(wait) {
+                Ok(c) => c,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    verify_seek_at = None;
+                    WorkerCmd::Refresh
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
                 Ok(c) => c,
                 Err(_) => break,
-            }
+            },
         };
 
         // Drain burst refreshes into one read
@@ -659,18 +755,25 @@ fn run_worker(
                 MediaAction::SeekPermille(permille) => {
                     if let Some(s) = &current_session
                         && let Ok(tl) = s.GetTimelineProperties()
-                        && let Ok(end) = tl.EndTime()
                     {
-                        let start = tl.StartTime().map(|t| t.duration.max(0)).unwrap_or(0);
-                        let span = end.duration.saturating_sub(start);
+                        let min_seek = tl.MinSeekTime().map(|t| t.duration.max(0)).unwrap_or(0);
+                        let max_seek = tl.MaxSeekTime().map(|t| t.duration.max(0)).unwrap_or(0);
+                        let (base, span) = if max_seek > min_seek {
+                            (min_seek, max_seek - min_seek)
+                        } else {
+                            let start = tl.StartTime().map(|t| t.duration.max(0)).unwrap_or(0);
+                            let end = tl.EndTime().map(|t| t.duration.max(0)).unwrap_or(0);
+                            (start, end.saturating_sub(start))
+                        };
                         if span > 0 {
-                            let target = start
+                            let target = base
                                 + (span as i128 * i128::from(permille.min(1000)) / 1000) as i64;
                             let _ = s
                                 .TryChangePlaybackPositionAsync(target)
                                 .and_then(|op| op.join());
-                            thread::sleep(Duration::from_millis(45));
-                            do_refresh = true;
+                            // Let SMTC TimelinePropertiesChanged confirm the seek naturally,
+                            // with a 400ms fallback verification refresh instead of an immediate stale read.
+                            verify_seek_at = Some(Instant::now() + Duration::from_millis(400));
                         }
                     }
                 }
@@ -686,6 +789,7 @@ fn run_worker(
         }
 
         if do_refresh {
+            verify_seek_at = None;
             current_session = refresh(&preferred, force_lyrics);
         }
     }
@@ -703,6 +807,11 @@ fn run_worker(
     if com_ok {
         unsafe { RoUninitialize() };
     }
+}
+
+fn now_utc_filetime_100ns() -> i64 {
+    let ft = unsafe { GetSystemTimeAsFileTime() };
+    ((u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime)) as i64
 }
 
 fn read_thumbnail_wic(thumb: &IRandomAccessStreamReference) -> Option<(u32, u32, Arc<IconPixels>)> {
@@ -977,5 +1086,46 @@ mod tests {
             Some(("晴天".into(), "周杰伦".into()))
         );
         assert_eq!(parse_qqmusic_title("QQ音乐"), None);
+    }
+
+    #[test]
+    fn pending_seek_suppresses_stale_snapback_until_confirmed_or_track_changes() {
+        let mut svc = MediaService::default();
+        let base = MediaSnapshot {
+            has_session: true,
+            source_id: "Spotify.exe".into(),
+            source_name: "Spotify".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            playing: false,
+            can_seek: true,
+            position_ms: 30_000,
+            duration_ms: 200_000,
+            timeline_live: true,
+            track_key: "Spotify.exe|Song|Artist".into(),
+            ..Default::default()
+        };
+        svc.apply_snapshot(base.clone());
+        svc.apply_local_seek(500); // target = 100_000ms
+        assert_eq!(svc.effective_position_ms(), 100_000);
+
+        // Stale pre-seek SMTC snapshot arriving immediately must NOT snap back to 30_000ms
+        svc.apply_snapshot(base.clone());
+        assert_eq!(svc.effective_position_ms(), 100_000);
+
+        // Confirmed seek snapshot near target clears pending_seek cleanly
+        let mut confirmed = base.clone();
+        confirmed.position_ms = 100_400;
+        svc.apply_snapshot(confirmed);
+        assert_eq!(svc.effective_position_ms(), 100_400);
+        assert!(svc.pending_seek.is_none());
+
+        // Non-seekable session ignores local seek
+        let mut qq = base;
+        qq.can_seek = false;
+        qq.position_ms = 40_000;
+        svc.apply_snapshot(qq);
+        svc.apply_local_seek(750);
+        assert_eq!(svc.effective_position_ms(), 40_000);
     }
 }

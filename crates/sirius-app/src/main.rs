@@ -359,11 +359,13 @@ impl App {
             }
             canvas.update(cfg, &s, rect, show, dpi);
             if matches!(cfg.kind, Kind::MediaPlayer(_)) {
+                let notice = self.applets.media.active_notice();
                 canvas.live_media = Some(panel::LiveMedia {
                     snapshot: self.applets.media.snapshot.clone(),
                     lyrics: self.applets.media.lyrics.clone(),
                     pos_ms: self.applets.media.effective_position_ms(),
                     angle_deg: self.applets.media.vinyl_angle_deg,
+                    notice,
                 });
             } else if let Kind::Calendar(cal_cfg) = &cfg.kind {
                 let state = self.applets.calendar_state_mut(id).clone();

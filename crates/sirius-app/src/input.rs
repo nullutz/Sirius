@@ -555,7 +555,9 @@ impl App {
                         repaint(h);
                         Gesture::Widget(target, p.widget_revision)
                     }
-                    Hit::Media(sirius_render::MediaHit::Progress(permille)) => {
+                    Hit::Media(sirius_render::MediaHit::Progress(permille))
+                        if p.live_media.as_ref().is_some_and(|m| m.snapshot.can_seek) =>
+                    {
                         p.media_scrub = Some(permille);
                         p.hover = Some(Hit::Media(sirius_render::MediaHit::Progress(permille)));
                         repaint(h);
@@ -662,8 +664,13 @@ impl App {
                 if !self.diagnostic
                     && matches!(
                         hit,
-                        Hit::Resize | Hit::TitleText | Hit::Widget(_) | Hit::Media(_) | Hit::Calendar(_)
+                        Hit::Resize
+                            | Hit::TitleText
+                            | Hit::Widget(_)
+                            | Hit::Calendar(_)
                     )
+                    || (!self.diagnostic
+                        && matches!(hit, Hit::Media(m) if m != sirius_render::MediaHit::ProgressReadOnly))
                 {
                     unsafe {
                         SetCursor(LoadCursorW(

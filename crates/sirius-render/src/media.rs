@@ -10,7 +10,8 @@ pub enum MediaHit {
     Prev,
     PlayPause,
     Next,
-    Progress(u16), // 0..=1000 permille
+    Progress(u16), // 0..=1000 permille (when can_seek is true)
+    ProgressReadOnly,
     LyricsToggle,
 }
 
@@ -28,7 +29,9 @@ pub struct MediaView<'a> {
     pub backdrop_artwork: Option<Icon<'a>>,
     pub position_ms: u64,
     pub duration_ms: u64,
+    pub can_seek: bool,
     pub scrubbing: bool,
+    pub notice: &'a str,
     pub show_lyrics: bool,
     pub lyric_lines: &'a [&'a str],
     pub lyric_current: Option<usize>,
@@ -48,6 +51,7 @@ pub(crate) struct MediaLayout {
     pub lyrics_rect: Option<[i32; 4]>,
     pub progress_rect: Option<[i32; 4]>,
     pub progress_hit: Option<[i32; 4]>,
+    pub can_seek: bool,
     pub time_left: Option<[i32; 4]>,
     pub time_right: Option<[i32; 4]>,
     pub prev_rect: [i32; 4],
@@ -184,6 +188,7 @@ impl MediaLayout {
                 lyrics_rect,
                 progress_rect,
                 progress_hit,
+                can_seek: view.can_seek,
                 time_left,
                 time_right,
                 prev_rect,
@@ -238,6 +243,7 @@ impl MediaLayout {
             lyrics_rect,
             progress_rect,
             progress_hit,
+            can_seek: view.can_seek,
             time_left,
             time_right,
             prev_rect,
@@ -277,7 +283,10 @@ impl MediaLayout {
         if let Some(ph) = self.progress_hit
             && in_rect(ph)
         {
-            return self.progress_permille(x).map(MediaHit::Progress);
+            if self.can_seek {
+                return self.progress_permille(x).map(MediaHit::Progress);
+            }
+            return Some(MediaHit::ProgressReadOnly);
         }
         if let Some(sr) = self.source_rect
             && in_rect(sr)
@@ -313,6 +322,7 @@ mod tests {
             has_session: true,
             position_ms: 42_000,
             duration_ms: 223_000,
+            can_seek: true,
             show_lyrics: true,
             lyric_lines: &lines,
             lyric_current: Some(2),

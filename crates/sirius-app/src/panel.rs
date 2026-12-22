@@ -202,6 +202,7 @@ pub struct LiveMedia {
     pub lyrics: crate::applets::lyrics::ParsedLyrics,
     pub pos_ms: u64,
     pub angle_deg: f32,
+    pub notice: String,
 }
 
 pub struct Canvas {
@@ -945,7 +946,9 @@ impl Canvas {
                 backdrop_artwork,
                 position_ms: pos_ms,
                 duration_ms: live.snapshot.duration_ms,
+                can_seek: live.snapshot.can_seek,
                 scrubbing: self.media_scrub.is_some(),
+                notice: &live.notice,
                 show_lyrics: cfg.show_lyrics,
                 lyric_lines,
                 lyric_current,
