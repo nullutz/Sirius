@@ -116,6 +116,8 @@ impl Snapshot {
         }
         menu.add(28, tr("全局搜索…"));
         menu.add(29, tr("控制与自动化…"));
+        menu.item(30, tr("新建音乐播放器"), !self.frozen, false);
+        menu.item(31, tr("新建日程表"), !self.frozen, false);
         let panels = Menu::new();
         for (i, (_, name, shown)) in self.panels.iter().enumerate() {
             panels.item(100 + i, name, !self.frozen, *shown);
@@ -142,7 +144,7 @@ impl Snapshot {
                     app.tray_action(action, scope)
                 })))
             }
-            8..=10 | 28..=29 => Some(Reply::TrayCommand(cmd)),
+            8..=10 | 28..=31 => Some(Reply::TrayCommand(cmd)),
             100.. => {
                 let (id, show) = self.panel(cmd)?;
                 Some(Reply::Finished(Box::new(move |app| {

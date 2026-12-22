@@ -925,3 +925,79 @@ fn committed_operation_replay_is_exact_even_after_restart() {
     );
     assert!(restored.replay(&digest(b"op"), &digest(b"other")).is_err());
 }
+
+#[test]
+fn locked_workspace_rejects_panel_and_widget_creation_without_geometry() {
+    let c = Control {
+        layout: true,
+        widgets: true,
+        ..Default::default()
+    };
+    let mut w = Workspace::default();
+    w.locked = true;
+    let mut s = Session::from_snapshot(w);
+    let before = s.live.clone();
+    assert!(run(&mut s, &c, "create_panel", json!({"title": "未授权面板"})).is_err());
+    assert!(run(&mut s, &c, "upsert_widget_content", card()).is_err());
+    assert!(Arc::ptr_eq(&before, &s.live));
+    assert!(!s.can_undo());
+}
+
+#[test]
+fn specialized_media_and_calendar_panels_round_trip_through_control_and_undo() {
+    let c = Control {
+        layout: true,
+        widgets: true,
+        ..Default::default()
+    };
+    let mut s = Session::default();
+    let old_count = s.live.panels.len();
+
+    let media = run(
+        &mut s,
+        &c,
+        "create_panel",
+        json!({"title": "音乐播放器", "kind": "media_player"}),
+    )
+    .unwrap();
+    let media_id = media["panel_id"].as_u64().unwrap();
+    let media_doc = resource(&s, &topology(), &format!("sirius://panels/{media_id}")).unwrap();
+    assert_eq!(media_doc["type"], "MediaPlayerPanel");
+
+    let cal = run(
+        &mut s,
+        &c,
+        "create_panel",
+        json!({"title": "日程表", "kind": "calendar"}),
+    )
+    .unwrap();
+    let cal_id = cal["panel_id"].as_u64().unwrap();
+    let cal_doc = resource(&s, &topology(), &format!("sirius://panels/{cal_id}")).unwrap();
+    assert_eq!(cal_doc["type"], "CalendarPanel");
+
+    // Widget upserts must never overwrite specialized applet panels
+    let mut takeover = card();
+    takeover["panel_id"] = media_id.into();
+    assert!(run(&mut s, &c, "upsert_widget_content", takeover).is_err());
+    let mut takeover_cal = card();
+    takeover_cal["panel_id"] = cal_id.into();
+    assert!(run(&mut s, &c, "upsert_widget_content", takeover_cal).is_err());
+
+    // Invalid kind is rejected cleanly
+    assert!(
+        run(
+            &mut s,
+            &c,
+            "create_panel",
+            json!({"title": "Bad", "kind": "folder"})
+        )
+        .is_err()
+    );
+
+    // Undo cleanly removes calendar panel
+    assert_eq!(s.live.panels.len(), old_count + 2);
+    run(&mut s, &c, "undo_last_transaction", json!({})).unwrap();
+    assert_eq!(s.live.panels.len(), old_count + 1);
+    assert!(s.live.panel(cal_id).is_none());
+    assert!(s.live.panel(media_id).is_some());
+}

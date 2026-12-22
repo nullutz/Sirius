@@ -116,7 +116,7 @@ impl FrameClock {
     }
 
     pub fn request(&self, monitor: &Monitor) {
-        let mut s = self.state.0.lock().unwrap();
+        let mut s = self.state.0.lock().unwrap_or_else(|e| e.into_inner());
         let pending = s.ready_target();
         s.request(Target {
             adapter: monitor.adapter,
@@ -158,7 +158,7 @@ impl FrameClock {
             }
             .is_err()
             {
-                let mut state = self.state.0.lock().unwrap();
+                let mut state = self.state.0.lock().unwrap_or_else(|e| e.into_inner());
                 if state.ack() {
                     state.request(target);
                 }
@@ -169,17 +169,17 @@ impl FrameClock {
     /// Consume exactly one UI notification. An obsolete notification cannot
     /// move a panel. Wake the worker for the newest target instead.
     pub fn ack(&self) -> bool {
-        let mut state = self.state.0.lock().unwrap();
+        let mut state = self.state.0.lock().unwrap_or_else(|e| e.into_inner());
         let valid = state.ack();
         self.wake(state);
         valid
     }
     pub fn stats(&self) -> FrameStats {
-        self.state.0.lock().unwrap().stats
+        self.state.0.lock().unwrap_or_else(|e| e.into_inner()).stats
     }
 
     pub fn cancel(&self) {
-        let mut state = self.state.0.lock().unwrap();
+        let mut state = self.state.0.lock().unwrap_or_else(|e| e.into_inner());
         if state.ready_target().is_some() {
             self.state.2.interrupt();
         }
@@ -189,7 +189,7 @@ impl FrameClock {
 
 impl Drop for FrameClock {
     fn drop(&mut self) {
-        self.state.0.lock().unwrap().stop = true;
+        self.state.0.lock().unwrap_or_else(|e| e.into_inner()).stop = true;
         self.state.2.interrupt();
         self.state.1.notify_one();
         if let Some(handle) = self.handle.take() {
@@ -258,9 +258,9 @@ fn run(shared: Shared, hwnd: isize, message: u32) {
     let (mutex, wake, signal) = &*shared;
     let mut timer = deadline::Timer::default();
     loop {
-        let mut state = mutex.lock().unwrap();
+        let mut state = mutex.lock().unwrap_or_else(|e| e.into_inner());
         while !state.stop && state.ready_target().is_none() {
-            state = wake.wait(state).unwrap();
+            state = wake.wait(state).unwrap_or_else(|e| e.into_inner());
         }
         if state.stop {
             return;
@@ -272,11 +272,15 @@ fn run(shared: Shared, hwnd: isize, message: u32) {
         // The wait is for the compositor, not bound to the monitor that
         // requested it. Sample the latest target after the wait, so crossing
         // between monitors need not consume an extra refresh.
-        let Some(sampled) = mutex.lock().unwrap().ready_target() else {
+        let Some(sampled) = mutex
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .ready_target()
+        else {
             continue;
         };
         let (stats, independent) = statistics(sampled, frequency as f64);
-        let mut state = mutex.lock().unwrap();
+        let mut state = mutex.lock().unwrap_or_else(|e| e.into_inner());
         if state.stop {
             return;
         }

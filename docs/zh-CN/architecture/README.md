@@ -53,6 +53,14 @@ flowchart TB
 
 每个面板都有独立窗口。[sirius-render](../../../crates/sirius-render/src/backend.rs) 的 GPU 和软件后端共用 Direct2D 绘制流程。选择和滚动状态由渲染器之外的代码维护，因此设备重置后可以重建绘制资源并保留原视图。[命中检测](../../../crates/sirius-app/src/panel/submitted.rs)使用最后提交的画面，防止滚动或索引更新尚未绘制时选中另一个文件。
 
+## 特化功能面板底座
+
+[音乐播放器与日程表](../../../crates/sirius-app/src/applets.rs)使用独立的 `Kind::MediaPlayer` 与 `Kind::Calendar` 面板类型，遵循与普通分组一致的布局投影、主题外观与撤销体系，但将高频运行态与敏感凭据完全隔离在工作空间文档之外：
+
+- **运行态隔离**：`workspaces/default.json` 仅保存轻量面板配置（如是否显示歌词、首选音源、周起始日与农历开关）。黑胶旋转角度、SMTC 播放快照、封面像素、同步歌词以及日程列表均由独立服务维护，不进入工作空间 JSON 或撤销栈。
+- **原生网络与凭据层**：[sirius-net](../../../crates/sirius-net/src/lib.rs) 封装 Windows 原生 WinHTTP（支持系统代理、压缩与条件请求 `ETag` / `If-Modified-Since`）和按用途加盐的 Windows DPAPI 加密存储，避免引入重型第三方 TLS 或浏览器运行时。
+- **零空闲唤醒**：音乐播放器在无可见展开面板、暂停或低功耗状态下不注册高帧率定时器；日程表仅在存在已启用订阅时挂载 15 分钟低频同步定时器。
+
 ## 本机控制
 
 主程序中的[控制请求处理逻辑](../../../crates/sirius-app/src/control.rs)会逐次检查请求权限。本机接入默认关闭。同一 Windows 登录会话中的其他程序也可能使用已开放的权限。[卡片按钮](../../../crates/sirius-render/src/widget.rs)引用动作 ID，由主程序在本机已授权的动作列表中查找。
@@ -71,5 +79,6 @@ flowchart TB
 | 导出的工作空间 | 完整快照包含全部工作空间，省略撤销记录和控制请求回执。单独导出当前工作空间时，导出文件不包含其他工作空间及共享关系。导出文件可能包含本地路径。校验值可以发现数据损坏，无法证明文件来源。 |
 | Windows 桌面图标显隐 · `recovery/` | [接管桌面](../../../crates/sirius-app/src/takeover.rs)前，主程序检查可见面板是否覆盖桌面项，确认恢复入口可用。只有[守护进程和两份恢复记录](../../../crates/sirius-shell/src/desktop.rs)就绪后才会隐藏图标。正常退出时恢复原状态，主程序异常退出时辅助进程也可独立恢复。 |
 | 文件移动 · `moves/` | [sirius-automation](../../../crates/sirius-automation/src/lib.rs) 要求用户在本机确认，并重新核对已授权的目录和文件。同卷移动使用重命名，跨卷移动先复制并验证目标，再移除源文件。移动日志由当前用户的 Windows DPAPI 保护。 |
+| 特化面板数据 · `applets/`、`credentials/`、`cache/lyrics/` | 本地日程原子写入 `applets/calendar.json`，远端订阅缓存保存在 `applets/calendar-cache.json`，同步歌词缓存于 `cache/lyrics/`。私有日历订阅链接由 [sirius-net](../../../crates/sirius-net/src/secret.rs) 通过独立盐值的 Windows DPAPI 加密保存于 `credentials/calendar-subs.bin`，不随工作空间快照导出。 |
 
 文件移动与配置保存分别提交。如果 Sirius 在两次提交之间中断，[引用修复](../../../crates/sirius-automation/src/repair.rs)会核对已完成的移动记录、当前授权和文件身份，只更新匹配的引用，不重复执行移动。撤销工作空间编辑无法将文件移回原处。

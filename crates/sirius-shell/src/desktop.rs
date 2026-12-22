@@ -535,14 +535,17 @@ fn icon_shortcut(root: &Path, view: &impl Visibility) -> Result<IconShortcut, St
 // This is a cancellation signal only. The record, process handles and locked
 // transaction still determine all authority to change Explorer.
 fn cancel_name(root: &Path) -> HSTRING {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hash = DefaultHasher::new();
-    // Use the same name before and after creating the recovery directory.
-    root.as_os_str().to_ascii_lowercase().hash(&mut hash);
-    HSTRING::from(format!(
-        r"Local\SiriusWorkspace.cancel.{:016x}",
-        hash.finish()
-    ))
+    use sha2::{Digest, Sha256};
+    use std::os::windows::ffi::OsStrExt;
+    let mut hasher = Sha256::new();
+    // Use a stable cryptographic hash across compiler versions so sirius-app
+    // and sirius-shell always agree on the cancellation event name.
+    for unit in root.as_os_str().to_ascii_lowercase().encode_wide() {
+        hasher.update(unit.to_le_bytes());
+    }
+    let digest = hasher.finalize();
+    let tag = u64::from_be_bytes(digest[..8].try_into().unwrap());
+    HSTRING::from(format!(r"Local\SiriusWorkspace.cancel.{tag:016x}"))
 }
 
 fn cancellation(root: &Path) -> Result<OwnedHandle, String> {

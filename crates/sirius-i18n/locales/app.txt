@@ -90,3 +90,63 @@ CLI / MCP 本机接入未启动。请在设置中重新开启。\n{e}|Local CLI 
 第 {} 条正则表达式无效\n{e}|Invalid regular expression in rule {}\n{e}|第 {} 條規則的規則運算式無效\n{e}|ルール {} の正規表現が無効です\n{e}|Expression régulière invalide dans la règle {}\n{e}|Ungültiger regulärer Ausdruck in Regel {}\n{e}|Expresión regular no válida en la regla {}\n{e}|تعبير نمطي غير صالح في القاعدة {}\n{e}
 文件已移走、被替换或暂时无法确认身份，已取消操作。请刷新并重新选择。|Canceled. File moved, replaced or unverifiable. Refresh and select again.|檔案已移走、被替換或暫時無法確認身分，已取消操作。請重新整理並重新選擇。|ファイルが移動、置換されたか確認できないため中止しました。更新して選択し直してください。|Opération annulée. Fichier déplacé, remplacé ou invérifiable. Actualisez et resélectionnez.|Abgebrochen. Datei verschoben, ersetzt oder nicht prüfbar. Aktualisieren und erneut auswählen.|Cancelado. Archivo movido, sustituido o no verificable. Actualiza y vuelve a seleccionar.|أُلغيت العملية. نُقل الملف أو استُبدل أو تعذر التحقق منه. حدّث التحديد وأعد المحاولة.
 扫描期间目录位置已变化，正在重新连接|Folder moved during scan. Reconnecting…|掃描期間目錄位置已變化，正在重新連線|スキャン中にフォルダーが移動しました。再接続中…|Dossier déplacé pendant l’analyse. Reconnexion…|Ordner beim Scan verschoben. Verbindung wird erneuert…|Se movió la carpeta durante el análisis. Reconectando…|نُقل المجلد أثناء الفحص. جارٍ إعادة الاتصال…
+
+词|Lyr|詞|詞|Par|Lyr|Let|كلمات
+未在播放|Not playing|未在播放|再生停止中|Aucune lecture|Keine Wiedergabe|Sin reproducción|لا يوجد تشغيل
+等待音乐播放器…|Waiting for a media player…|等待音樂播放器…|音楽プレーヤーを待機中…|En attente d’un lecteur…|Warte auf Mediaplayer…|Esperando reproductor…|بانتظار مشغل موسيقى…
+暂无同步歌词|No synced lyrics|暫無同步歌詞|同期歌詞がありません|Aucune parole synchronisée|Keine synchronisierten Texte|Sin letras sincronizadas|لا توجد كلمات متزامنة
+播放音乐后将自动显示歌词|Lyrics appear automatically during playback|播放音樂後將自動顯示歌詞|再生すると歌詞を自動表示します|Les paroles s’affichent pendant la lecture|Liedtexte erscheinen bei der Wiedergabe|Las letras aparecen al reproducir|تظهر الكلمات تلقائيًا أثناء التشغيل
+{0}年{1}月|{1}/{0}|{0}年{1}月|{0}年{1}月|{1}/{0}|{1}/{0}|{1}/{0}|{1}/{0}
+{}年|{}|{}年|{}年|{}|{}|{}|{}
+今|Now|今|今|Auj|Heu|Hoy|اليوم
+{}月|M{}|{}月|{}月|M{}|M{}|M{}|ش{}
+← 月历|← Cal|← 月曆|← 月暦|← Cal|← Kal|← Mes|← تقويم
+当日暂无日程 · 点右上角 + 添加|No events today · Click + to add|當日暫無行程 · 點右上角 + 新增|予定なし · 右上の + で追加|Aucun événement · + pour ajouter|Keine Termine · + zum Hinzufügen|Sin eventos · Pulsa + para añadir|لا توجد مواعيد · انقر + للإضافة
+音乐播放器|Music Player|音樂播放器|ミュージックプレーヤー|Lecteur de musique|Musikplayer|Reproductor de música|مشغل الموسيقى
+日程表|Calendar|行事曆|カレンダー|Calendrier|Kalender|Calendario|التقويم
+新建音乐播放器|New Music Player|新增音樂播放器|ミュージックパネルを追加|Nouveau lecteur de musique|Neuen Musikplayer erstellen|Nuevo reproductor de música|مشغل موسيقى جديد
+新建日程表|New Calendar|新增行事曆|カレンダーパネルを追加|Nouveau calendrier|Neuen Kalender erstellen|Nuevo calendario|تقويم جديد
+显示歌词|Show lyrics|顯示歌詞|歌詞を表示|Afficher les paroles|Liedtexte anzeigen|Mostrar letras|إظهار الكلمات
+切换音源|Switch media source|切換音源|再生ソースを切替|Changer de source audio|Audioquelle wechseln|Cambiar fuente de audio|تبديل مصدر الصوت
+切换音源…|Switch media source…|切換音源…|再生ソースを切替…|Changer de source audio…|Audioquelle wechseln…|Cambiar fuente de audio…|تبديل مصدر الصوت…
+自动优先音乐软件|Auto (prefer music apps)|自動優先音樂軟體|自動（音楽アプリ優先）|Auto (priorité musique)|Auto (Musik-Apps bevorzugt)|Auto (priorizar música)|تلقائي (تفضيل تطبيقات الموسيقى)
+刷新歌词|Refresh lyrics|重新整理歌詞|歌詞を再取得|Actualiser les paroles|Liedtext aktualisieren|Actualizar letras|تحديث الكلمات
+添加日程…|Add event…|新增行程…|予定を追加…|Ajouter un événement…|Termin hinzufügen…|Añadir evento…|إضافة موعد…
+编辑日程|Edit event|編輯行程|予定を編集|Modifier l’événement|Termin bearbeiten|Editar evento|تعديل الموعد
+日程详情|Event details|行程詳情|予定の詳細|Détails de l’événement|Termindetails|Detalles del evento|تفاصيل الموعد
+管理日历订阅…|Calendar subscriptions…|管理行事曆訂閱…|カレンダー購読を管理…|Gérer les abonnements…|Kalenderabos verwalten…|Gestionar suscripciones…|إدارة اشتراكات التقويم…
+添加日历订阅（Outlook / Google ICS）…|Add calendar subscription (Outlook / Google ICS)…|新增行事曆訂閱（Outlook / Google ICS）…|カレンダー購読を追加（Outlook / Google ICS）…|Ajouter un abonnement (Outlook / Google ICS)…|Kalenderabo hinzufügen (Outlook / Google ICS)…|Añadir suscripción (Outlook / Google ICS)…|إضافة اشتراك تقويم (Outlook / Google ICS)…
+移除日历订阅|Remove calendar subscription|移除行事曆訂閱|カレンダー購読を削除|Supprimer l’abonnement|Kalenderabo entfernen|Eliminar suscripción|إزالة اشتراك التقويم
+立即同步日历|Sync calendars now|立即同步行事曆|今すぐ同期|Synchroniser maintenant|Jetzt synchronisieren|Sincronizar ahora|مزامنة التقويم الآن
+导入本地 .ics 日历…|Import local .ics file…|匯入本機 .ics 行事曆…|ローカル .ics をインポート…|Importer un fichier .ics…|Lokale .ics-Datei importieren…|Importar archivo .ics…|استيراد ملف .ics محلي…
+周一开始|Start week on Monday|週一開始|月曜始まり|Semaine dès lundi|Woche ab Montag|Semana desde lunes|بدء الأسبوع بالاثنين
+显示农历与节气|Show lunar calendar|顯示農曆與節氣|旧暦を表示|Afficher le calendrier lunaire|Mondkalender anzeigen|Mostrar calendario lunar|إظهار التقويم القمري
+工作|Work|工作|仕事|Travail|Arbeit|Trabajo|عمل
+会议|Meeting|會議|会議|Réunion|Meeting|Reunión|اجتماع
+个人|Personal|個人|個人|Perso|Privat|Personal|شخصي
+重要|Important|重要|重要|Important|Wichtig|Importante|مهم
+纪念|Anniversary|紀念|記念|Fête|Jahrestag|Aniversario|ذكرى
+订阅|Synced|訂閱|購読|Abonné|Abo|Suscrito|متزامن
+全天|All day|全天|終日|Journée|Ganztägig|Todo el día|طوال اليوم
+不重复|Does not repeat|不重複|繰り返さない|Une fois|Keine Wiederholung|No repetir|لا يتكرر
+每天|Daily|每天|毎日|Chaque jour|Täglich|Diariamente|يوميًا
+每周|Weekly|每週|毎週|Chaque semaine|Wöchentlich|Semanalmente|أسبوعيًا
+每月|Monthly|每月|毎月|Chaque mois|Monatlich|Mensualmente|شهريًا
+每年|Yearly|每年|毎年|Chaque année|Jährlich|Anualmente|سنويًا
+标题|Title|標題|タイトル|Titre|Titel|Título|العنوان
+日期（YYYY-MM-DD）|Date (YYYY-MM-DD)|日期（YYYY-MM-DD）|日付（YYYY-MM-DD）|Date (AAAA-MM-JJ)|Datum (JJJJ-MM-TT)|Fecha (AAAA-MM-DD)|التاريخ (YYYY-MM-DD)
+时间（如 09:30-10:30，留空全天）|Time (e.g. 09:30-10:30, empty for all-day)|時間（如 09:30-10:30，留空全天）|時間（例 09:30-10:30、空欄で終日）|Heure (ex. 09:30-10:30, vide = journée)|Zeit (z. B. 09:30-10:30, leer = ganztägig)|Hora (ej. 09:30-10:30, vacío = todo el día)|الوقت (مثل 09:30-10:30، فارغ لطوال اليوم)
+分类|Category|分類|カテゴリ|Catégorie|Kategorie|Categoría|الفئة
+重复|Repeat|重複|繰り返し|Répétition|Wiederholung|Repetir|التكرار
+备注|Notes|備註|メモ|Notes|Notizen|Notas|ملاحظات
+保存|Save|儲存|保存|Enregistrer|Speichern|Guardar|حفظ
+删除|Delete|刪除|削除|Supprimer|Löschen|Eliminar|حذف
+日历订阅名称（如 Google / Outlook）|Subscription name (e.g. Google / Outlook)|行事曆訂閱名稱（如 Google / Outlook）|購読名（例：Google / Outlook）|Nom de l’abonnement (ex. Google / Outlook)|Abonname (z. B. Google / Outlook)|Nombre de suscripción (ej. Google / Outlook)|اسم الاشتراك (مثل Google / Outlook)
+粘贴私有 .ics 或 webcal:// 链接|Paste private .ics or webcal:// URL|貼上私有 .ics 或 webcal:// 連結|非公開 .ics または webcal:// URL を貼り付け|Coller l’URL .ics ou webcal:// privée|Private .ics- oder webcal://-URL einfügen|Pegar URL .ics o webcal:// privada|الصق رابط .ics أو webcal:// الخاص
+已导入 {} 条日程。|Imported {} events.|已匯入 {} 筆行程。|{} 件の予定をインポートしました。|{} événements importés.|{} Termine importiert.|{} eventos importados.|تم استيراد {} مواعيد.
+无法导入日历文件。\n{e}|Cannot import calendar file.\n{e}|無法匯入行事曆檔案。\n{e}|カレンダーファイルをインポートできません。\n{e}|Impossible d’importer le fichier calendrier.\n{e}|Kalenderdatei konnte nicht importiert werden.\n{e}|No se pudo importar el archivo de calendario.\n{e}|تعذر استيراد ملف التقويم.\n{e}
+日历订阅同步失败：{e}|Calendar sync failed: {e}|行事曆訂閱同步失敗：{e}|カレンダー同期エラー：{e}|Échec de synchronisation : {e}|Kalendersynchronisierung fehlgeschlagen: {e}|Error de sincronización: {e}|فشلت مزامنة التقويم: {e}
+日期格式无效，请使用 YYYY-MM-DD。|Invalid date. Use YYYY-MM-DD.|日期格式無效，請使用 YYYY-MM-DD。|日付形式が無効です（YYYY-MM-DD）。|Date invalide. Utilisez AAAA-MM-JJ.|Ungültiges Datum. Verwende JJJJ-MM-TT.|Fecha no válida. Usa AAAA-MM-DD.|تاريخ غير صالح. استخدم YYYY-MM-DD.
+时间格式无效，请使用 HH:MM 或 HH:MM-HH:MM。|Invalid time. Use HH:MM or HH:MM-HH:MM.|時間格式無效，請使用 HH:MM 或 HH:MM-HH:MM。|時間形式が無効です（HH:MM または HH:MM-HH:MM）。|Heure invalide. Utilisez HH:MM ou HH:MM-HH:MM.|Ungültige Zeit. Verwende HH:MM oder HH:MM-HH:MM.|Hora no válida. Usa HH:MM o HH:MM-HH:MM.|وقت غير صالح. استخدم HH:MM أو HH:MM-HH:MM.
+新建音乐播放器面板或日程表面板。|Create a Music Player or Calendar panel.|新增音樂播放器或行事曆面板。|ミュージックまたはカレンダーパネルを作成します。|Créer un panneau Lecteur de musique ou Calendrier.|Musikplayer- oder Kalenderbereich erstellen.|Crear un panel de Reproductor o Calendario.|إنشاء لوحة مشغل موسيقى أو تقويم.
+{}未开放系统进度拖动|{} does not support system seek|{}未開放系統進度拖動|{}はシステムシークに未対応です|{} ne prend pas en charge la recherche système|{} unterstützt kein System-Spulen|{} no admite búsqueda del sistema|{} لا يدعم التقديم عبر النظام

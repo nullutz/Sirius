@@ -197,6 +197,14 @@ impl Wheel {
     }
 }
 
+pub struct LiveMedia {
+    pub snapshot: crate::applets::media::MediaSnapshot,
+    pub lyrics: crate::applets::lyrics::ParsedLyrics,
+    pub pos_ms: u64,
+    pub angle_deg: f32,
+    pub notice: String,
+}
+
 pub struct Canvas {
     pub h: HWND,
     pub rect: Rect,
@@ -255,6 +263,9 @@ pub struct Canvas {
     resize_icons: HashMap<usize, std::sync::Arc<sirius_shell::Icon>>,
     registration: Option<DropRegistration>,
     drop_sink: Sink,
+    pub live_media: Option<LiveMedia>,
+    pub media_scrub: Option<u16>,
+    pub live_calendar: Option<crate::applets::calendar::CalendarFrame>,
 }
 impl Canvas {
     pub(crate) fn frosted_applied(&self) -> bool {
@@ -343,6 +354,9 @@ impl Canvas {
             resize_icons: HashMap::new(),
             registration,
             drop_sink: sink,
+            live_media: None,
+            media_scrub: None,
+            live_calendar: None,
         })
     }
     pub fn update(&mut self, cfg: &Panel, s: &Workspace, rect: Rect, show: bool, dpi: u32) {
@@ -358,6 +372,7 @@ impl Canvas {
                 || self.locked != (cfg.locked || s.locked)
                 || self.theme != s.render);
         let widget = matches!(cfg.kind, Kind::Widget(_));
+        let custom = cfg.is_custom();
         let kind_changed = self.cfg.kind != cfg.kind;
         let changes_drop_target = accepts_files(&self.cfg.kind) != accepts_files(&cfg.kind);
         if kind_changed && (!widget || !self.is_widget()) {
@@ -429,7 +444,7 @@ impl Canvas {
                 || (!s.render.hardware_acceleration && self.renderer.hardware())
             {
                 self.renderer = Renderer::default();
-            } else if kind_changed || cfg.collapsed || (!widget && self.rows.is_empty()) {
+            } else if kind_changed || cfg.collapsed || (!custom && self.rows.is_empty()) {
                 self.renderer.release_surfaces();
             }
             self.icon_updates.clear();
@@ -673,7 +688,7 @@ impl Canvas {
             .map(|(x, y)| layout.hit_with_reflow(x, y, self.reflow.bounds()));
     }
     pub fn replace(&mut self, rows: Vec<Row>, status: &str) {
-        if self.is_widget() {
+        if self.is_custom() {
             return;
         }
         // A duplicate watcher update must not clear pending wheel input, a
@@ -859,7 +874,110 @@ impl Canvas {
     pub fn is_widget(&self) -> bool {
         matches!(self.cfg.kind, Kind::Widget(_))
     }
-    fn view(&self) -> View<'_> {
+    pub fn is_media(&self) -> bool {
+        matches!(self.cfg.kind, Kind::MediaPlayer(_))
+    }
+    pub fn is_calendar(&self) -> bool {
+        matches!(self.cfg.kind, Kind::Calendar(_))
+    }
+    pub fn is_custom(&self) -> bool {
+        self.cfg.is_custom()
+    }
+    fn fill_applet_buffers<'a>(
+        &'a self,
+        media_lyrics: &mut Vec<&'a str>,
+        cal_days: &mut Vec<sirius_render::CalendarDay<'a>>,
+        cal_events: &mut Vec<sirius_render::CalendarEventView<'a>>,
+    ) -> Option<usize> {
+        let mut lyric_current = None;
+        if let Kind::MediaPlayer(cfg) = &self.cfg.kind
+            && cfg.show_lyrics
+            && let Some(live) = &self.live_media
+        {
+            let pos_ms = self.effective_media_pos_ms(live);
+            lyric_current = live.lyrics.fill_window(pos_ms, media_lyrics);
+        }
+        if matches!(self.cfg.kind, Kind::Calendar(_))
+            && let Some(frame) = &self.live_calendar
+        {
+            frame.fill_buffers(cal_days, cal_events);
+        }
+        lyric_current
+    }
+    fn effective_media_pos_ms(&self, live: &LiveMedia) -> u64 {
+        if let Some(permille) = self.media_scrub
+            && live.snapshot.duration_ms > 0
+        {
+            (live.snapshot.duration_ms as u128 * u128::from(permille.min(1000)) / 1000) as u64
+        } else {
+            live.pos_ms
+        }
+    }
+    fn build_media_view<'a>(
+        &'a self,
+        lyric_lines: &'a [&'a str],
+        lyric_current: Option<usize>,
+    ) -> Option<sirius_render::MediaView<'a>> {
+        let Kind::MediaPlayer(cfg) = &self.cfg.kind else {
+            return None;
+        };
+        if let Some(live) = &self.live_media {
+            let artwork = live
+                .snapshot
+                .artwork
+                .as_ref()
+                .map(|(w, h, px)| Icon::cached(*w, *h, px));
+            let backdrop_artwork = live
+                .snapshot
+                .backdrop_artwork
+                .as_ref()
+                .map(|(w, h, px)| Icon::cached(*w, *h, px));
+            let pos_ms = self.effective_media_pos_ms(live);
+            Some(sirius_render::MediaView {
+                title: &live.snapshot.title,
+                artist: &live.snapshot.artist,
+                album: &live.snapshot.album,
+                source: &live.snapshot.source_name,
+                sources_count: live.snapshot.available_sources.len(),
+                playing: live.snapshot.playing,
+                has_session: live.snapshot.has_session,
+                vinyl_angle_deg: live.angle_deg,
+                artwork,
+                backdrop_artwork,
+                position_ms: pos_ms,
+                duration_ms: live.snapshot.duration_ms,
+                can_seek: live.snapshot.can_seek,
+                scrubbing: self.media_scrub.is_some(),
+                notice: &live.notice,
+                show_lyrics: cfg.show_lyrics,
+                lyric_lines,
+                lyric_current,
+                can_prev: live.snapshot.can_prev,
+                can_next: live.snapshot.can_next,
+                can_toggle: live.snapshot.can_toggle,
+            })
+        } else {
+            Some(sirius_render::MediaView {
+                show_lyrics: cfg.show_lyrics,
+                ..Default::default()
+            })
+        }
+    }
+    fn build_view<'a>(
+        &'a self,
+        scroll_override: Option<i32>,
+        media_lyrics: &'a [&'a str],
+        lyric_current: Option<usize>,
+        cal_days: &'a [sirius_render::CalendarDay<'a>],
+        cal_events: &'a [sirius_render::CalendarEventView<'a>],
+    ) -> View<'a> {
+        let calendar = if matches!(self.cfg.kind, Kind::Calendar(_)) {
+            self.live_calendar
+                .as_ref()
+                .map(|frame| frame.view(cal_days, cal_events))
+        } else {
+            None
+        };
         View {
             width: self.rect.w,
             height: if self.cfg.collapsed {
@@ -878,8 +996,10 @@ impl Canvas {
                 None
             },
             widget_focus: self.widget_focus,
+            media: self.build_media_view(media_lyrics, lyric_current),
+            calendar,
             total_items: self.len(),
-            scroll: self.scroll,
+            scroll: scroll_override.unwrap_or(self.scroll),
             list: self.cfg.list,
             collapsed: self.cfg.collapsed,
             locked: self.locked,
@@ -901,12 +1021,26 @@ impl Canvas {
         }
     }
     pub fn layout(&self) -> Layout {
-        self.view().layout()
+        let mut media_lyrics = Vec::new();
+        let mut cal_days = Vec::new();
+        let mut cal_events = Vec::new();
+        let lyric_cur = self.fill_applet_buffers(&mut media_lyrics, &mut cal_days, &mut cal_events);
+        self.build_view(None, &media_lyrics, lyric_cur, &cal_days, &cal_events)
+            .layout()
     }
     fn pointer_layout(&self) -> Layout {
-        let mut view = self.view();
-        view.scroll = self.scroll_origin.unwrap_or(self.scroll);
-        view.layout()
+        let mut media_lyrics = Vec::new();
+        let mut cal_days = Vec::new();
+        let mut cal_events = Vec::new();
+        let lyric_cur = self.fill_applet_buffers(&mut media_lyrics, &mut cal_days, &mut cal_events);
+        self.build_view(
+            Some(self.scroll_origin.unwrap_or(self.scroll)),
+            &media_lyrics,
+            lyric_cur,
+            &cal_days,
+            &cal_events,
+        )
+        .layout()
     }
     pub fn hit(&self, x: i32, y: i32) -> Hit {
         if self.failed || !self.shown {
@@ -1109,91 +1243,103 @@ impl Canvas {
             self.recent_pixels.truncate(7);
             self.recent_pixels.insert(0, pixels);
         }
-        let mut view = self.view();
-        if self.editor.is_some() {
-            view.title = "";
-            if view.hover == Some(Hit::TitleText) {
-                view.hover = None;
+        let (result, layout, hover, frame_icons) = {
+            let mut media_lyrics = Vec::new();
+            let mut cal_days = Vec::new();
+            let mut cal_events = Vec::new();
+            let lyric_cur =
+                self.fill_applet_buffers(&mut media_lyrics, &mut cal_days, &mut cal_events);
+            let mut view =
+                self.build_view(pending, &media_lyrics, lyric_cur, &cal_days, &cal_events);
+            if self.editor.is_some() {
+                view.title = "";
+                if view.hover == Some(Hit::TitleText) {
+                    view.hover = None;
+                }
             }
-        }
-        if let Some(offset) = pending {
-            view.scroll = offset;
-            view.widget_focus = None;
-        }
-        let layout = view.layout();
-        if pending.is_some() || self.scroll_origin.is_some() {
-            view.hover = self.wheel.pointer.map(|(x, y)| layout.hit(x, y));
-        }
-        let hover = view.hover;
-        let range = layout.visible();
-        view.scroll = layout.scroll;
-        if !settle {
-            view.reflow = self.reflow.bounds();
-        }
-        let indices = if view.reflow.is_empty() {
-            range.clone().collect::<Vec<_>>()
-        } else {
-            view.reflow.iter().map(|(index, _)| *index).collect()
-        };
-        let images: Vec<_> = indices
-            .iter()
-            .copied()
-            .map(|i| {
-                if !settle && let Some(image) = pinned.get(&i) {
-                    return Some(image.clone());
-                }
-                let row = self.row(i)?;
-                if row.missing {
-                    return None;
-                }
-                let revision = row.entry.icon_revision();
-                let image = icons
-                    .get_tracked(&row.entry.path, pixels, revision, &mut updates)
-                    .or_else(|| {
-                        icons.cached_sizes_tracked(
-                            &row.entry.path,
-                            self.recent_pixels.get(1..)?,
-                            revision,
-                            &mut updates,
-                        )
-                    })?;
-                if (self.resizing || self.animating) && pinned.len() < 256 {
-                    pinned.insert(i, image.clone());
-                }
-                Some(image)
-            })
-            .collect();
-        #[cfg(test)]
-        let frame_icons = self.frame_icons.as_ref().map(|_| {
-            indices
+            if pending.is_some() {
+                view.widget_focus = None;
+            }
+            let layout = view.layout();
+            if pending.is_some() || self.scroll_origin.is_some() {
+                view.hover = self.wheel.pointer.map(|(x, y)| layout.hit(x, y));
+            }
+            let hover = view.hover;
+            let range = layout.visible();
+            view.scroll = layout.scroll;
+            if !settle {
+                view.reflow = self.reflow.bounds();
+            }
+            let indices = if view.reflow.is_empty() {
+                range.clone().collect::<Vec<_>>()
+            } else {
+                view.reflow.iter().map(|(index, _)| *index).collect()
+            };
+            let images: Vec<_> = indices
                 .iter()
                 .copied()
-                .zip(images.iter().map(|icon| {
-                    icon.as_ref()
-                        .map(std::sync::Arc::downgrade)
-                        .unwrap_or_default()
-                }))
-                .collect()
-        });
-        let items: Vec<_> = indices
-            .into_iter()
-            .zip(images.iter())
-            .filter_map(|(i, photo)| {
-                let row = self.row(i)?;
-                Some(Item {
-                    name: icon_label(&row.entry.name, row.entry.is_dir),
-                    selected: self.selected.contains(&row.entry.path),
-                    missing: row.missing,
-                    pinned: row.pinned,
-                    icon: photo
-                        .as_ref()
-                        .map(|p| Icon::cached(p.width, p.height, &p.pixels)),
+                .map(|i| {
+                    if !settle && let Some(image) = pinned.get(&i) {
+                        return Some(image.clone());
+                    }
+                    let row = self.row(i)?;
+                    if row.missing {
+                        return None;
+                    }
+                    let revision = row.entry.icon_revision();
+                    let image = icons
+                        .get_tracked(&row.entry.path, pixels, revision, &mut updates)
+                        .or_else(|| {
+                            icons.cached_sizes_tracked(
+                                &row.entry.path,
+                                self.recent_pixels.get(1..)?,
+                                revision,
+                                &mut updates,
+                            )
+                        })?;
+                    if (self.resizing || self.animating) && pinned.len() < 256 {
+                        pinned.insert(i, image.clone());
+                    }
+                    Some(image)
                 })
-            })
-            .collect();
-        view.items_offset = range.start;
-        view.items = &items;
-        let result = renderer.paint(native(self.h), &view, self.theme.hardware_acceleration);
+                .collect();
+            #[cfg(test)]
+            let frame_icons = self.frame_icons.as_ref().map(|_| {
+                indices
+                    .iter()
+                    .copied()
+                    .zip(images.iter().map(|icon| {
+                        icon.as_ref()
+                            .map(std::sync::Arc::downgrade)
+                            .unwrap_or_default()
+                    }))
+                    .collect()
+            });
+            #[cfg(not(test))]
+            let frame_icons = ();
+            let items: Vec<_> = indices
+                .into_iter()
+                .zip(images.iter())
+                .filter_map(|(i, photo)| {
+                    let row = self.row(i)?;
+                    Some(Item {
+                        name: icon_label(&row.entry.name, row.entry.is_dir),
+                        selected: self.selected.contains(&row.entry.path),
+                        missing: row.missing,
+                        pinned: row.pinned,
+                        icon: photo
+                            .as_ref()
+                            .map(|p| Icon::cached(p.width, p.height, &p.pixels)),
+                    })
+                })
+                .collect();
+            view.items_offset = range.start;
+            view.items = &items;
+            let result = renderer.paint(native(self.h), &view, self.theme.hardware_acceleration);
+            (result, layout, hover, frame_icons)
+        };
+        #[cfg(not(test))]
+        let _ = frame_icons;
         if !self.resizing {
             renderer.release_resize_mask();
         }

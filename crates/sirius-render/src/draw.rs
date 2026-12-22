@@ -1,5 +1,7 @@
 //! Both backends render exactly the same immutable view. Keep text formats and
 //! visible bitmaps local to their Direct2D render target.
+mod calendar;
+mod media;
 mod widget;
 use crate::{Hit, Icon, Layout, View, layout::px};
 use sirius_i18n::{Language, current, t};
@@ -162,6 +164,12 @@ enum Font {
     Glyph,
     SmallGlyph,
     Center,
+    Small,
+    SmallCenter,
+    BoldCenter,
+    BoldList,
+    LargeGlyph,
+    MicroCenter,
 }
 
 struct Fonts {
@@ -199,6 +207,12 @@ impl Fonts {
                 (Font::Glyph, 14., true, false, false, true),
                 (Font::SmallGlyph, 11., true, false, false, true),
                 (Font::Center, 13., true, true, false, false),
+                (Font::Small, 11., false, false, false, false),
+                (Font::SmallCenter, 10.5, true, false, false, false),
+                (Font::BoldCenter, 13., true, false, true, false),
+                (Font::BoldList, 13.5, false, false, true, false),
+                (Font::LargeGlyph, 18., true, false, false, true),
+                (Font::MicroCenter, 9.0, true, false, false, false),
             ] {
                 debug_assert_eq!(face as usize, formats.len());
                 let family = if symbol {
@@ -446,25 +460,14 @@ impl Canvas {
         }
     }
 
-    fn bitmap(&mut self, icon: Icon<'_>, mut b: Bounds, opacity: f32) -> bool {
-        // Never pass malformed icon data or unbounded dimensions to Direct2D.
+    fn ensure_bitmap(&mut self, icon: Icon<'_>) -> Option<ID2D1Bitmap> {
         let (w, h) = (icon.width, icon.height);
         if !(1..=512).contains(&w)
             || !(1..=512).contains(&h)
             || icon.pixels.len() != (w * h * 4) as usize
         {
-            return false;
+            return None;
         }
-        if w > h {
-            let pad = (b[3] - b[1]) * (w - h) as i32 / (2 * w) as i32;
-            b[1] += pad;
-            b[3] -= pad;
-        } else {
-            let pad = (b[2] - b[0]) * (h - w) as i32 / (2 * h) as i32;
-            b[0] += pad;
-            b[2] -= pad;
-        }
-        // A recycled allocation or renamed item cannot pick up an older icon.
         let key = icon.texture_key();
         let cached = match self.icons.entry(key) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
@@ -485,7 +488,7 @@ impl Canvas {
                     )
                 };
                 let Ok(bitmap) = bitmap else {
-                    return false;
+                    return None;
                 };
                 e.insert(CachedIcon {
                     bitmap,
@@ -495,9 +498,27 @@ impl Canvas {
             }
         };
         cached.generation = self.generation;
+        Some(cached.bitmap.clone())
+    }
+
+    fn bitmap(&mut self, icon: Icon<'_>, mut b: Bounds, opacity: f32) -> bool {
+        // Never pass malformed icon data or unbounded dimensions to Direct2D.
+        let (w, h) = (icon.width, icon.height);
+        let Some(bitmap) = self.ensure_bitmap(icon) else {
+            return false;
+        };
+        if w > h {
+            let pad = (b[3] - b[1]) * (w - h) as i32 / (2 * w) as i32;
+            b[1] += pad;
+            b[3] -= pad;
+        } else {
+            let pad = (b[2] - b[0]) * (h - w) as i32 / (2 * h) as i32;
+            b[0] += pad;
+            b[2] -= pad;
+        }
         unsafe {
             self.target.DrawBitmap(
-                &cached.bitmap,
+                &bitmap,
                 Some(&rect(b)),
                 opacity,
                 D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
@@ -581,7 +602,8 @@ impl Canvas {
         );
         control(w - b, Hit::Menu, "\u{e712}");
         let mut end = w - b;
-        if !l.collapsed && v.widget.is_none() {
+        let is_custom = v.widget.is_some() || v.media.is_some() || v.calendar.is_some();
+        if !l.collapsed && !is_custom {
             control(w - 2 * b, Hit::Search, "\u{e721}");
             end -= b;
         }
@@ -623,8 +645,18 @@ impl Canvas {
         if l.collapsed {
             return;
         }
-        self.surface([dip(12), h - 1, w - dip(12), h], 0, Some(p.border), None);
-        if v.widget.is_none() && (v.searching || !v.search.is_empty()) {
+        let media_frosted = v.media.as_ref().is_some_and(|m| m.backdrop_artwork.is_some());
+        if !media_frosted {
+            self.surface([dip(12), h - 1, w - dip(12), h], 0, Some(p.border), None);
+        } else {
+            self.surface(
+                [dip(14), h - 1, w - dip(14), h],
+                0,
+                Some(rgba(if v.dark { 0xffffff } else { 0x000000 }, 0.08)),
+                None,
+            );
+        }
+        if !is_custom && (v.searching || !v.search.is_empty()) {
             let bounds = [dip(10), h + dip(4), w - dip(10), l.body[1] - dip(2)];
             self.surface(bounds, dip(7), Some(p.hover), Some(p.accent));
             let active;
@@ -751,7 +783,11 @@ impl Canvas {
             self.target
                 .PushAxisAlignedClip(&rect(l.body), D2D1_ANTIALIAS_MODE_ALIASED);
         }
-        if let Some(data) = v.widget {
+        if let Some(m) = &v.media {
+            self.media(v, l, p, m);
+        } else if let Some(c) = &v.calendar {
+            self.calendar(v, l, p, c);
+        } else if let Some(data) = v.widget {
             self.widget(v, l, p, data);
         } else if l.count == 0 {
             let hint = if !v.status.is_empty() {
@@ -774,6 +810,8 @@ impl Canvas {
             }
         }
         if v.widget.is_none()
+            && v.media.is_none()
+            && v.calendar.is_none()
             && let Some([x, y, u, w]) = v.marquee
         {
             self.surface(
@@ -867,12 +905,19 @@ impl Canvas {
                 None,
             );
         }
-        self.surface(
-            [1, 1, l.width - 1, l.height - 1],
-            radius,
-            Some(p.background),
-            Some(p.border),
-        );
+        if let Some(m) = &v.media
+            && !l.collapsed
+            && let Some(bg_art) = m.backdrop_artwork
+        {
+            self.draw_media_backdrop(v, &l, &p, bg_art, radius);
+        } else {
+            self.surface(
+                [1, 1, l.width - 1, l.height - 1],
+                radius,
+                Some(p.background),
+                Some(p.border),
+            );
+        }
         self.header(v, &l, &p);
         if !l.collapsed {
             self.content(v, &l, &p);

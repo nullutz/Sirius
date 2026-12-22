@@ -363,6 +363,8 @@ impl App {
             27 => self.workspace_menu(),
             28 => self.global_search(),
             29 => self.control_menu(),
+            30 => self.create_media_player(None),
+            31 => self.create_calendar_panel(None),
 
             _ => {}
         }
@@ -598,6 +600,8 @@ impl App {
         let m = Menu::new();
         m.item(12, tr("新建分组"), !self.guard.frozen(), false);
         m.add(13, tr("新建任务卡片…"));
+        m.item(16, tr("新建音乐播放器"), !self.guard.frozen(), false);
+        m.item(17, tr("新建日程表"), !self.guard.frozen(), false);
         m.add(1, tr("重命名"));
         m.add(
             2,
@@ -616,7 +620,7 @@ impl App {
                 self.state().spaces.shared.contains(&id),
             );
         }
-        if !matches!(cfg.kind, Kind::Widget(_)) {
+        if !cfg.is_custom() {
             m.add(
                 4,
                 if cfg.list {
@@ -660,13 +664,15 @@ impl App {
             ],
             |i| cfg.accent == COLORS[i],
         );
-        submenu(
-            &style,
-            tr("图标尺寸"),
-            40,
-            ["24", "36", "48", "64"],
-            |i| cfg.icon_size == SIZES[i],
-        );
+        if !cfg.is_applet() {
+            submenu(
+                &style,
+                tr("图标尺寸"),
+                40,
+                ["24", "36", "48", "64"],
+                |i| cfg.icon_size == SIZES[i],
+            );
+        }
         submenu(
             &style,
             tr("不透明度"),
@@ -683,8 +689,52 @@ impl App {
         );
         m.sub(tr("外观"), style);
         m.line();
+        let media_sources = self.applets.media.snapshot.available_sources.clone();
+        let cal_subs = self.applets.calendar.subscriptions.clone();
         if matches!(cfg.kind, Kind::Widget(_)) {
             m.add(15, tr("添加待办…"));
+        } else if let Kind::MediaPlayer(mcfg) = &cfg.kind {
+            m.item(80, tr("显示歌词"), true, mcfg.show_lyrics);
+            m.add(81, tr("刷新歌词"));
+            if !media_sources.is_empty() {
+                let srcs = Menu::new();
+                srcs.item(
+                    100,
+                    tr("自动优先音乐软件"),
+                    true,
+                    mcfg.preferred_source.is_none(),
+                );
+                srcs.line();
+                for (i, (sid, name)) in media_sources.iter().enumerate() {
+                    srcs.item(
+                        101 + i,
+                        name,
+                        true,
+                        mcfg.preferred_source.as_deref() == Some(sid.as_str()),
+                    );
+                }
+                m.sub(tr("切换音源"), srcs);
+            }
+        } else if let Kind::Calendar(ccfg) = &cfg.kind {
+            m.add(90, tr("添加日程…"));
+            m.item(
+                91,
+                tr("立即同步日历"),
+                cal_subs.iter().any(|s| s.enabled),
+                false,
+            );
+            m.add(92, tr("添加日历订阅（Outlook / Google ICS）…"));
+            if !cal_subs.is_empty() {
+                let rem = Menu::new();
+                for (i, sub) in cal_subs.iter().enumerate() {
+                    rem.add(200 + i, &sub.name);
+                }
+                m.sub(tr("移除日历订阅"), rem);
+            }
+            m.add(93, tr("导入本地 .ics 日历…"));
+            m.line();
+            m.item(94, tr("周一开始"), true, ccfg.week_starts_monday);
+            m.item(95, tr("显示农历与节气"), true, ccfg.show_lunar);
         } else if let Kind::Folder(path) = &cfg.kind {
             m.add(9, &tf!("打开 {}", path.display()));
             m.add(10, tr("更改映射目录…"));
@@ -749,6 +799,38 @@ impl App {
             13 => self.new_card(None),
             14 => self.toggle_share(id),
             15 => self.new_card(Some(id)),
+            16 => self.create_media_player(Some(id)),
+            17 => self.create_calendar_panel(Some(id)),
+            80 => self.panel_edit(id, |p| {
+                if let Kind::MediaPlayer(c) = &mut p.kind {
+                    c.show_lyrics = !c.show_lyrics;
+                }
+            }),
+            81 => self
+                .applets
+                .media
+                .send(crate::applets::media::MediaAction::RefreshLyrics),
+            90 => self.calendar_click(id, sirius_render::CalendarHit::AddEvent),
+            91 => self.calendar_click(id, sirius_render::CalendarHit::Sync),
+            92 => self.calendar_add_subscription(),
+            93 => self.calendar_import_ics(),
+            94 => self.panel_edit(id, |p| {
+                if let Kind::Calendar(c) = &mut p.kind {
+                    c.week_starts_monday = !c.week_starts_monday;
+                }
+            }),
+            95 => self.panel_edit(id, |p| {
+                if let Kind::Calendar(c) = &mut p.kind {
+                    c.show_lunar = !c.show_lunar;
+                }
+            }),
+            100 => self.media_select_source(id, None),
+            n if (101..200).contains(&n) && n - 101 < media_sources.len() => {
+                self.media_select_source(id, Some(media_sources[n - 101].0.clone()));
+            }
+            n if n >= 200 && n - 200 < cal_subs.len() => {
+                self.calendar_remove_subscription(&cal_subs[n - 200].id);
+            }
             n @ 20..=23 => self.panel_edit(id, |p| p.sort = SORT[n - 20]),
             24 if self.state().group(id) => {
                 let rows = self.group_view(id);

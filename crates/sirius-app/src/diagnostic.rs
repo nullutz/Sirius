@@ -589,6 +589,7 @@ pub(super) fn make_app(root: PathBuf, desktop: &std::path::Path) -> Result<App, 
     let token = owner as isize;
     let icons = Icons::start(move || post(token as _, ICONS, 0, 0));
     let writer = Writer::new(store, sink.clone());
+    let applets = applets::Applets::new(root.clone());
     Ok(App {
         owner,
         diagnostic: true,
@@ -635,6 +636,7 @@ pub(super) fn make_app(root: PathBuf, desktop: &std::path::Path) -> Result<App, 
         menu_queue: Default::default(),
         dirty_icons: false,
         refresh_flash: None,
+        applets,
     })
 }
 /// An empty profile needs its own process before any populated renderer or

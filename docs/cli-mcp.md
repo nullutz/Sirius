@@ -86,7 +86,7 @@ if (-not $layout.ok) { throw "Cannot read the current layout" }
 | Task | Tools and arguments |
 | --- | --- |
 | Manage workspaces | `create_workspace` takes `name` and an optional `template` (`default`, `coding`, `research`, `design` or `clean`) or `copy_current: true`. Use `switch_workspace` with `workspace_id`. |
-| Edit groups | `create_panel` takes `title`. Use `panel_id` with `update_panel` or `delete_panel`. Deleting a panel leaves files on disk. |
+| Edit groups | `create_panel` takes `title` and an optional `kind` (`virtual`, `media_player`, or `calendar`; defaults to `virtual`). Use `panel_id` with `update_panel` or `delete_panel`. Deleting a panel leaves files on disk. |
 | Save or restore a layout | `snapshot_layout` and `restore_layout` take `name`. Each workspace holds up to 16 named layouts. `delete_layout_snapshot` requires both the exact name and `workspace_id`. |
 | Update a widget | `upsert_widget_content` takes `title` and `components`. Include `panel_id` to replace an existing widget's content. Use `schema upsert_widget_content` for component types and fields. |
 | Combine edits | `batch` accepts 1–64 entries in `commands`, each shaped like `{"tool":"create_panel","arguments":{"title":"Inbox 2"}}`. Supply write metadata only at the top level. Each command needs its own permission. |
@@ -118,7 +118,7 @@ To replace the widget, include its returned `panel_id`, the complete component l
 
 ## Organize icons by name
 
-**These tools change grouping and display order. The files stay in place.** L2 is required even for icon searches and per-icon previews. They cover built-in and virtual groups in the active workspace. Folder panels and widgets are excluded.
+**These tools change grouping and display order. The files stay in place.** L2 is required even for icon searches and per-icon previews. They cover built-in and virtual groups in the active workspace. Folder panels, widgets, and specialized panels (`MediaPlayerPanel`, `CalendarPanel`) are excluded.
 
 ```powershell
 .\sirius-cli.exe list_desktop_items

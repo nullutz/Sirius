@@ -1,4 +1,9 @@
-use crate::{View, WidgetTarget, widget::Flow};
+use crate::{
+    CalendarHit, MediaHit, View, WidgetTarget,
+    calendar::{CalendarLayout, CalendarSplit},
+    media::MediaLayout,
+    widget::Flow,
+};
 use std::{
     cell::RefCell,
     ops::Range,
@@ -18,6 +23,8 @@ pub enum Hit {
     Body,
     Item(usize),
     Widget(WidgetTarget),
+    Media(MediaHit),
+    Calendar(CalendarHit),
     Scroll,
 }
 
@@ -45,6 +52,9 @@ pub struct Layout {
     pub(crate) button: i32,
     pub(crate) body: [i32; 4],
     pub(crate) widget: Option<std::rc::Rc<Flow>>,
+    pub(crate) media: Option<MediaLayout>,
+    pub(crate) calendar: Option<CalendarLayout>,
+    pub(crate) dpi: u32,
     pub(crate) icon: i32,
     pub(crate) status: i32,
     pub(crate) grip: i32,
@@ -129,7 +139,8 @@ impl Layout {
         let dip = |v| px(view.dpi, v);
         let width = view.width.clamp(1, 32768);
         let height = view.height.clamp(1, 32768);
-        let is_widget = view.widget.is_some();
+        let is_applet = view.media.is_some() || view.calendar.is_some();
+        let is_widget = view.widget.is_some() || is_applet;
         let count = if is_widget {
             0
         } else if view.total_items > 0 {
@@ -198,6 +209,12 @@ impl Layout {
                 Flow::get(data, body_width, view.dpi)
             }
         });
+        let media = view.media.as_ref().and_then(|m| {
+            (!view.collapsed).then(|| MediaLayout::compute(body, view.dpi, m))
+        });
+        let calendar = view.calendar.as_ref().and_then(|c| {
+            (!view.collapsed).then(|| CalendarLayout::compute(body, view.dpi, view.scroll, c))
+        });
         let cols = if view.list || is_widget {
             1
         } else {
@@ -207,14 +224,20 @@ impl Layout {
             ((available_dip - INSET_DIP - GRIP_DIP) / (icon_dip + 28).max(82)).clamp(1, 256)
                 as usize
         };
-        let row_height = if is_widget {
+        let row_height = if let Some(cal) = &calendar {
+            cal.event_row_height + cal.event_row_gap
+        } else if is_widget {
             dip(36)
         } else if view.list {
             icon + dip(8)
         } else {
             icon + dip(37)
         };
-        let content_height = if let Some(flow) = &widget {
+        let content_height = if let Some(cal) = &calendar {
+            cal.content_height
+        } else if media.is_some() {
+            0
+        } else if let Some(flow) = &widget {
             flow.height
         } else {
             count
@@ -222,8 +245,17 @@ impl Layout {
                 .saturating_mul(row_height as usize)
                 .min(i32::MAX as usize) as i32
         };
-        let viewport = bottom - top;
-        let max_scroll = if viewport > 0 {
+        let (scroll_top, viewport) = if let Some(cal) = &calendar {
+            (
+                cal.events_viewport[1],
+                (cal.events_viewport[3] - cal.events_viewport[1]).max(0),
+            )
+        } else {
+            (top, bottom - top)
+        };
+        let max_scroll = if let Some(cal) = &calendar {
+            cal.max_scroll
+        } else if viewport > 0 {
             (content_height - viewport).max(0)
         } else {
             0
@@ -231,10 +263,10 @@ impl Layout {
         let scroll = view.scroll.clamp(0, max_scroll);
         let thumb = (max_scroll > 0).then(|| {
             let track = (viewport - grip / 2).max(1);
-            let length = ((track as i64 * viewport as i64 / content_height as i64) as i32)
+            let length = ((track as i64 * viewport as i64 / content_height.max(1) as i64) as i32)
                 .max(dip(22))
                 .min(track);
-            let y = top + ((track - length) as i64 * scroll as i64 / max_scroll as i64) as i32;
+            let y = scroll_top + ((track - length) as i64 * scroll as i64 / max_scroll as i64) as i32;
             [width - dip(7), y, width - dip(4), y + length]
         });
         let col_edges = column_edges(body[0], body_width, cols);
@@ -251,6 +283,9 @@ impl Layout {
             button,
             body,
             widget,
+            media,
+            calendar,
+            dpi: view.dpi,
             icon,
             width,
             height,
@@ -279,7 +314,11 @@ impl Layout {
                 Hit::Collapse
             } else if x >= self.width - self.button {
                 Hit::Menu
-            } else if !self.collapsed && self.widget.is_none() && x >= self.width - 2 * self.button
+            } else if !self.collapsed
+                && self.widget.is_none()
+                && self.media.is_none()
+                && self.calendar.is_none()
+                && x >= self.width - 2 * self.button
             {
                 Hit::Search
             } else if (self.title_text[0]..self.title_text[2]).contains(&x)
@@ -308,6 +347,12 @@ impl Layout {
         }
         if x < left || x >= right {
             return Hit::Body;
+        }
+        if let Some(media) = &self.media {
+            return media.hit(x, y).map_or(Hit::Body, Hit::Media);
+        }
+        if let Some(cal) = &self.calendar {
+            return cal.hit(x, y, self.dpi).map_or(Hit::Body, Hit::Calendar);
         }
         if self.widget.is_some() {
             return self
@@ -351,6 +396,16 @@ impl Layout {
 
     pub fn viewport(&self) -> [i32; 4] {
         self.body
+    }
+
+    pub fn calendar_is_compact(&self) -> bool {
+        self.calendar
+            .as_ref()
+            .is_some_and(|c| c.split == CalendarSplit::Compact)
+    }
+
+    pub fn media_progress_permille(&self, x: i32) -> Option<u16> {
+        self.media.as_ref()?.progress_permille(x)
     }
 
     /// Scroll only as far as needed to reveal a keyboard-focused control.

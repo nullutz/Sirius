@@ -53,6 +53,14 @@ Each display profile keeps up to five previous layouts. A [named layout snapshot
 
 Each panel has its own window. [sirius-render](../../crates/sirius-render/src/backend.rs) shares a Direct2D paint pass between the GPU and software backends. Selection and scroll state live outside the renderer, so a device reset can rebuild drawing resources without resetting the view. [Hit testing](../../crates/sirius-app/src/panel/submitted.rs) uses the last submitted frame to avoid selecting a different file while a scroll or index update awaits drawing.
 
+## Specialized panel foundation
+
+The [Music Player and Perpetual Calendar](../../crates/sirius-app/src/applets.rs) use dedicated `Kind::MediaPlayer` and `Kind::Calendar` panel types. They share layout projection, theme settings, and undoable layout persistence with standard panels while keeping ephemeral runtime state and sensitive URLs outside the workspace document:
+
+- **Runtime isolation**: `workspaces/default.json` stores only lightweight configuration (lyrics toggle, preferred media source, week start, lunar display). Vinyl rotation state, SMTC snapshots, decoded album art, synced lyrics, and event schedules live in dedicated applet services rather than the workspace JSON or undo stack.
+- **Native networking & credential layer**: [sirius-net](../../crates/sirius-net/src/lib.rs) wraps Windows WinHTTP (system proxy, gzip/deflate, conditional `ETag` / `If-Modified-Since`) and domain-salted Windows DPAPI sealing, keeping binary size and idle overhead minimal without external TLS or browser runtimes.
+- **Zero idle wakeups**: The media animation timer runs only while playback is active on a visible, expanded Music Player panel outside low-power mode; calendar sync arms a 15-minute timer only when enabled subscriptions exist.
+
 ## Local control
 
 The [control handler](../../crates/sirius-app/src/control.rs) checks permissions on each request. Access is off by default. Other processes in the same Windows sign-in session may use the permissions you grant. [Widget buttons](../../crates/sirius-render/src/widget.rs) reference action IDs that the app resolves against the local registry of approved actions.
@@ -71,5 +79,6 @@ The profile lives under `%LOCALAPPDATA%\SiriusWorkspace`. [sirius-storage](../..
 | Workspace exports | A full snapshot contains all workspaces and omits undo history and control receipts. A single-workspace export also removes other workspaces and sharing relationships. Exports may contain local paths. A checksum detects corruption but cannot establish who created a file. |
 | Explorer icon visibility · `recovery/` | Before [desktop takeover](../../crates/sirius-app/src/takeover.rs), the app checks desktop coverage and recovery controls. A [watchdog and two recovery records](../../crates/sirius-shell/src/desktop.rs) must be ready before icons are hidden. Normal exit restores the prior state. The helper can restore it independently if the app exits unexpectedly. |
 | File moves · `moves/` | [sirius-automation](../../crates/sirius-automation/src/lib.rs) requires local confirmation and rechecks the approved directories and files. On the same volume it renames the file. Across volumes it copies and verifies the destination before removing the source. The move journal uses Windows DPAPI for the current user. |
+| Specialized panel data · `applets/`, `credentials/`, `cache/lyrics/` | Local calendar events commit atomically to `applets/calendar.json`, remote subscription caches live in `applets/calendar-cache.json`, and synced lyrics cache under `cache/lyrics/`. Private calendar subscription URLs are sealed with Windows DPAPI under a dedicated entropy in `credentials/calendar-subs.bin` via [sirius-net](../../crates/sirius-net/src/secret.rs) and are never exported in workspace snapshots. |
 
 A file move and the profile save commit separately. If Sirius stops between those steps, [reference repair](../../crates/sirius-automation/src/repair.rs) checks completed move records, current grants and file identities. It updates matching references without repeating the move. Workspace undo cannot move files back.
