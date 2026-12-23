@@ -11,7 +11,7 @@ Chaque espace de travail mémorise une disposition par combinaison d’écrans. 
 | Objectif | Action |
 | --- | --- |
 | Déplacer et aligner | Faites glisser la barre de titre. Des repères apparaissent près des bords des autres panneaux visibles sur le même écran. Relâchez pour aligner le panneau, éloignez-vous pour ignorer le repère ou appuyez sur **Échap** pour annuler. |
-| Redimensionner ou replier | Faites glisser le coin inférieur droit. Double-cliquez sur la barre de titre pour replier ou déplier le panneau. |
+| Redimensionner ou replier | Faites glisser le coin inférieur droit. Cliquez sur la zone vide de la barre de titre (ou double-cliquez sur le titre) pour replier ou déplier le panneau. |
 | Immobiliser un panneau | Choisissez **… → Verrouiller la position**. Utilisez **Verrouiller la disposition** dans le menu de notification pour verrouiller l’ensemble. |
 | Éliminer les chevauchements | Appuyez sur **Ctrl + Alt + W** et choisissez **Disposer les panneaux visibles en mosaïque**. Sirius traite chaque écran séparément et ignore les panneaux verrouillés, masqués ou associés à des écrans déconnectés. Annulez toute la réorganisation avec **Ctrl + Z**. |
 | Masquer un panneau | Choisissez **… → Masquer le panneau**. Rétablissez-le via **Visibilité des panneaux** dans le menu de notification. |

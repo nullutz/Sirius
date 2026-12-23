@@ -739,6 +739,20 @@ fn scenario(measure: bool, soak: Option<u64>) -> Result<(), String> {
         idle_measure(&mut app)?;
     }
     app.test_rename(2)?;
+    let title_y = sirius_render::header_height(app.panels[&2].dpi) / 2;
+    let title_x = (0..app.panels[&2].rect.w)
+        .rev()
+        .find(|&x| app.panels[&2].hit(x, title_y) == sirius_render::Hit::Title)
+        .ok_or("找不到标题栏空白区")?;
+    let title_click = ((title_x as u16 as u32) | ((title_y as u16 as u32) << 16)) as isize;
+    app.input(2, WM_LBUTTONDOWN, 0, title_click);
+    app.input(2, WM_LBUTTONUP, 0, title_click);
+    check(app.panels[&2].cfg.collapsed, "单击标题栏空白区应折叠面板")?;
+    paint(&mut app)?;
+    app.input(2, WM_LBUTTONDOWN, 0, title_click);
+    app.input(2, WM_LBUTTONUP, 0, title_click);
+    check(!app.panels[&2].cfg.collapsed, "再次单击标题栏空白区应展开面板")?;
+    paint(&mut app)?;
     pump(&mut app, wait, |a| a.ready && !a.guard.frozen())?;
     #[cfg(test)]
     performance::benchmark(&mut app)?;

@@ -11,7 +11,7 @@ Jeder Arbeitsbereich speichert ein eigenes Layout für jede Bildschirmkonfigurat
 | Ziel | Vorgehen |
 | --- | --- |
 | Verschieben und ausrichten | Ziehe den Bereich an der Titelleiste. In der Nähe der Kanten anderer sichtbarer Bereiche auf demselben Bildschirm erscheinen Hilfslinien. Lass los, um den Bereich einrasten zu lassen, ziehe ihn weiter, um die Hilfslinie zu verlassen, oder brich mit **Esc** ab. |
-| Größe ändern oder einklappen | Ziehe an der rechten unteren Ecke. Ein Doppelklick auf die Titelleiste klappt den Bereich ein oder wieder aus. |
+| Größe ändern oder einklappen | Ziehe an der rechten unteren Ecke. Ein Klick auf die freie Fläche der Titelleiste (oder ein Doppelklick auf den Titel) klappt den Bereich ein oder wieder aus. |
 | Position fixieren | Wähle **… → Position sperren**. Mit **Layout sperren** im Menü des Infobereichs sperrst du das gesamte Layout. |
 | Überlappungen beseitigen | Drücke **Strg + Alt + W** und wähle **Sichtbare Bereiche nebeneinander anordnen**. Sirius ordnet die Bereiche für jeden Bildschirm separat an. Gesperrte und ausgeblendete Bereiche sowie Bereiche auf getrennten Bildschirmen bleiben unverändert. Mit **Strg + Z** machst du die gesamte Anordnung rückgängig. |
 | Einen Bereich ausblenden | Wähle **… → Bereich ausblenden**. Über **Sichtbarkeit der Bereiche** im Menü des Infobereichs blendest du ihn wieder ein. |
