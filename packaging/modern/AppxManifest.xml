@@ -7,7 +7,7 @@
          xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
          xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
          IgnorableNamespaces="uap uap10 rescap com desktop4 desktop10">
-  <Identity Name="SiriusWorkspace.Desktop" Publisher="CN=Sirius Workspace" Version="2.7.0.25" ProcessorArchitecture="x64" />
+  <Identity Name="SiriusWorkspace.Desktop" Publisher="CN=Sirius Workspace" Version="2.7.1.26" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Sirius Workspace</DisplayName>
     <PublisherDisplayName>Sirius Workspace</PublisherDisplayName>

@@ -505,7 +505,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sirius-app"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "embed-resource",
  "serde",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-automation"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "serde",
  "serde_json",
@@ -542,7 +542,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-cli"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "serde",
  "serde_json",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-core"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "serde",
  "serde_json",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-i18n"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "sirius-i18n-macros",
  "windows-registry",
@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-i18n-macros"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-index"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "regex",
  "serde",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-ipc"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "getrandom",
  "hmac",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-mcp"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "base64",
  "http-body-util",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-menu"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "sirius-i18n",
  "windows-registry",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-net"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "serde",
  "serde_json",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-platform"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "sirius-core",
  "sirius-i18n",
@@ -653,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-render"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "serde",
  "serde_json",
@@ -666,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-setup"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "embed-resource",
  "serde",
@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-shell"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "lru",
  "serde",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "sirius-storage"
-version = "2.7.0+25"
+version = "2.7.1+26"
 dependencies = [
  "serde",
  "serde_json",
