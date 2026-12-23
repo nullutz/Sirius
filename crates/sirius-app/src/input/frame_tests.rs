@@ -95,12 +95,24 @@ fn icon_selection_follows_panel_and_desktop_clicks() -> Result<(), String> {
         assert_eq!(app.panels[&3].selected.len(), 1);
         click(&mut app, 3, blank);
         assert!(cleared(&app, 3));
-        for point in [title, blank] {
-            click(&mut app, 2, a);
-            assert_eq!(app.panels[&2].selected.len(), 1);
-            click(&mut app, 3, point);
-            assert!(cleared(&app, 2) && cleared(&app, 3));
-        }
+        click(&mut app, 2, a);
+        assert_eq!(app.panels[&2].selected.len(), 1);
+        click(&mut app, 3, title);
+        assert!(cleared(&app, 2) && cleared(&app, 3));
+        assert!(app.panels[&3].cfg.collapsed);
+        assert!(app.render_panel(3, false));
+        click(&mut app, 2, a);
+        assert_eq!(app.panels[&2].selected.len(), 1);
+        click(&mut app, 3, title);
+        assert!(cleared(&app, 2) && cleared(&app, 3));
+        assert!(!app.panels[&3].cfg.collapsed);
+        assert!(app.render_panel(3, false));
+        click(&mut app, 2, a);
+        assert_eq!(app.panels[&2].selected.len(), 1);
+        click(&mut app, 3, blank);
+        assert!(cleared(&app, 2) && cleared(&app, 3));
+        assert_eq!(app.revision, revision + 2);
+        let revision = app.revision;
 
         // Exercise Ctrl and Shift without changing the keyboard state of
         // the input desktop. A delayed desktop result must not break a drag.

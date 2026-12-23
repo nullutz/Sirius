@@ -585,7 +585,10 @@ impl Canvas {
         };
         let mut control = |x, hit, glyph: &str| {
             let area = [x, (h - b) / 2, x + b, (h + b) / 2];
-            if v.hover == Some(hit) || (hit == Hit::Search && v.searching) {
+            if v.hover == Some(hit)
+                || (hit == Hit::Collapse && v.hover == Some(Hit::Title))
+                || (hit == Hit::Search && v.searching)
+            {
                 self.surface(inset(area, dip(2)), dip(7), Some(p.hover), None);
             }
             let color = if hit == Hit::Collapse || (hit == Hit::Search && v.searching) {

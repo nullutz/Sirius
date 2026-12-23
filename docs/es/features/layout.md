@@ -11,7 +11,7 @@ Cada espacio de trabajo recuerda un diseño para cada combinación de pantallas.
 | Objetivo | Acción |
 | --- | --- |
 | Mover y alinear | Arrastra la barra de título. Aparecerán guías cerca de los bordes de otros paneles visibles en la misma pantalla. Suelta el panel para alinearlo, aléjalo de la guía para ignorarla o pulsa **Esc** para cancelar. |
-| Cambiar el tamaño o contraer | Arrastra la esquina inferior derecha. Haz doble clic en la barra de título para contraer el panel o volver a expandirlo. |
+| Cambiar el tamaño o contraer | Arrastra la esquina inferior derecha. Haz clic en la zona vacía de la barra de título (o doble clic en el título) para contraer el panel o volver a expandirlo. |
 | Mantener un panel en su sitio | Elige **… → Bloquear posición**. Usa **Bloquear diseño** en la bandeja del sistema para bloquear todo el diseño. |
 | Evitar que se superpongan | Pulsa **Ctrl + Alt + W** y elige **Organizar paneles visibles en mosaico**. Sirius distribuye los paneles en cada pantalla y omite los bloqueados, los ocultos y los de pantallas desconectadas. Pulsa **Ctrl + Z** para deshacer toda la distribución. |
 | Ocultar un panel | Elige **… → Ocultar panel**. Para volver a mostrarlo, abre **Visibilidad de los paneles** en la bandeja del sistema. |

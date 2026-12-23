@@ -11,7 +11,7 @@ Each workspace remembers a layout for each combination of displays. Arrange the 
 | Goal | Action |
 | --- | --- |
 | Move and align | Drag the title bar. Guides appear near the edges of other visible panels on the same display. Release to snap, move away to ignore the guide or press **Esc** to cancel. |
-| Resize or collapse | Drag the bottom-right corner. Double-click the title bar to collapse the panel or expand it again. |
+| Resize or collapse | Drag the bottom-right corner. Click the blank area of the title bar (or double-click the title) to collapse the panel or expand it again. |
 | Keep a panel in place | Choose **… → Lock position**. Use **Lock layout** in the tray to lock the entire layout. |
 | Clear overlaps | Press **Ctrl + Alt + W** and choose **Tile visible panels**. Tiling arranges panels per display and skips locked, hidden and offline panels. Undo the whole arrangement with **Ctrl + Z**. |
 | Hide one panel | Choose **… → Hide panel**. Bring it back under **Panel visibility** in the tray. |

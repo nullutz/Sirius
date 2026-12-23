@@ -11,6 +11,13 @@ mod file_drag;
 mod frame_tests;
 mod geometry;
 use geometry::footprint;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TitleClick {
+    None,
+    Rename,
+    Collapse,
+}
+
 #[derive(PartialEq)]
 enum Gesture {
     TitlePress,
@@ -308,7 +315,7 @@ pub struct Drag {
     image: Option<drag_image::DragImage>,
     guides: alignment::Guides,
     snap_peers: Vec<Rect>,
-    on_text: bool,
+    title_click: TitleClick,
     origin: Rect,
     start: POINT,
     client: (i32, i32),
@@ -531,7 +538,7 @@ impl App {
             WM_RBUTTONDOWN | WM_RBUTTONDBLCLK if self.drag.is_none() => {
                 self.context_press = ContextPress::begin(p, hit);
             }
-            WM_LBUTTONDOWN => {
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK if m == WM_LBUTTONDOWN || hit == Hit::Title => {
                 if !self.diagnostic {
                     unsafe {
                         SetFocus(h);
@@ -597,7 +604,7 @@ impl App {
                         repaint(h);
                         Gesture::Select
                     }
-                    Hit::Title | Hit::Resize if p.locked || self.guard.frozen() => return,
+                    Hit::Resize if p.locked || self.guard.frozen() => return,
                     Hit::Title | Hit::TitleText => Gesture::TitlePress,
                     Hit::Resize => Gesture::Resize,
                 };
@@ -631,7 +638,11 @@ impl App {
                     image: None,
                     guides: alignment::Guides::default(),
                     snap_peers: Vec::new(),
-                    on_text: hit == Hit::TitleText,
+                    title_click: match hit {
+                        Hit::TitleText => TitleClick::Rename,
+                        Hit::Title => TitleClick::Collapse,
+                        _ => TitleClick::None,
+                    },
                     origin: p.rect,
                     start,
                     client: (x, y),
@@ -735,7 +746,7 @@ impl App {
             }
             WM_LBUTTONDBLCLK => match hit {
                 Hit::Item(i) if double_click_target(p, i) => self.open_item(id, i),
-                Hit::Title | Hit::TitleText => self.panel_edit(id, |p| p.collapsed = !p.collapsed),
+                Hit::TitleText => self.panel_edit(id, |p| p.collapsed = !p.collapsed),
                 Hit::Calendar(sirius_render::CalendarHit::Day(idx)) => {
                     self.calendar_click(id, sirius_render::CalendarHit::Day(idx));
                     if !self
@@ -864,11 +875,15 @@ impl App {
         if d.gesture == Gesture::TitlePress {
             if !title_dragged(dx, dy, d.start_dpi) {
                 if release {
-                    d.on_text &= p.layout().hit(x, y) == Hit::TitleText;
+                    d.title_click = match (d.title_click, p.hit(x, y)) {
+                        (TitleClick::Rename, Hit::TitleText) => TitleClick::Rename,
+                        (TitleClick::Collapse, Hit::Title) => TitleClick::Collapse,
+                        _ => TitleClick::None,
+                    };
                 }
                 return;
             }
-            d.on_text = false;
+            d.title_click = TitleClick::None;
             if p.locked || self.guard.frozen() {
                 return;
             }
@@ -1182,8 +1197,12 @@ impl App {
         if self.dirty_icons {
             self.on_timer(TIMER_PAINT);
         }
-        if current && commit && d.gesture == Gesture::TitlePress && d.on_text {
-            self.rename_click(id, d.start);
+        if current && commit && d.gesture == Gesture::TitlePress {
+            match d.title_click {
+                TitleClick::Rename => self.rename_click(id, d.start),
+                TitleClick::Collapse => self.panel_edit(id, |p| p.collapsed = !p.collapsed),
+                TitleClick::None => {}
+            }
         }
         if self.layer == desktop_return::Layer::Pending {
             self.yield_to_apps();
@@ -1620,5 +1639,156 @@ mod tests {
         assert!(p.selected_entries().is_empty() && p.status.is_empty());
         assert_eq!(p.hit(30, 90), Hit::Widget((1, Some(0))));
         Ok(())
+    }
+
+    #[test]
+    fn title_bar_click_toggles_collapse_without_breaking_drag_or_rename() -> Result<(), String> {
+        let pack = |x: i32, y: i32| ((x as u16 as u32) | ((y as u16 as u32) << 16)) as isize;
+        let find_title_blank = |app: &App, id: Id| -> (i32, i32) {
+            let p = &app.panels[&id];
+            let y = sirius_render::header_height(p.dpi) / 2;
+            let x = (0..p.rect.w)
+                .rev()
+                .find(|&x| p.hit(x, y) == Hit::Title)
+                .expect("panel must have blank title bar area");
+            (x, y)
+        };
+        let paint_one = |app: &mut App, id: Id| -> Result<(), String> {
+            let p = app
+                .panels
+                .get_mut(&id)
+                .ok_or_else(|| format!("panel {id} missing from app.panels"))?;
+            if !p.shown {
+                return Err(format!("panel {id} not shown (rect={:?})", p.rect));
+            }
+            p.paint(&app.icons)
+        };
+        let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let desktop = temp.path().join("desktop");
+        std::fs::create_dir(&desktop).map_err(|e| e.to_string())?;
+        std::fs::write(desktop.join("report.txt"), b"Sirius").map_err(|e| e.to_string())?;
+        let mut app = crate::diagnostic::make_app(temp.path().join("profile"), &desktop)?;
+        app.guard = sirius_core::TopologyGuard::default();
+        let mut ids = vec![2u64];
+        let topo = app.topo.clone();
+        let work = topo.primary().work;
+        app.edit(|s| {
+            ids.push(s.add("自定义分组".into(), Kind::Virtual));
+            ids.push(s.add("文件夹面板".into(), Kind::Folder(desktop.clone())));
+            ids.push(s.add(
+                "任务卡片".into(),
+                Kind::Widget(vec![sirius_render::Component::ProgressBar { value: 0.5 }]),
+            ));
+            ids.push(s.add("音乐播放器".into(), Kind::MediaPlayer(Default::default())));
+            ids.push(s.add("日程表".into(), Kind::Calendar(Default::default())));
+            for (idx, &id) in ids.iter().enumerate() {
+                s.layouts.commit(
+                    &topo,
+                    id,
+                    Rect {
+                        x: work.x + 24 + (idx as i32 % 3) * 340,
+                        y: work.y + 24 + (idx as i32 / 3) * 300,
+                        w: 320,
+                        h: 260,
+                    },
+                    true,
+                );
+            }
+        });
+        app.scan();
+        app.sync();
+        crate::diagnostic::pump(&mut app, std::time::Duration::from_secs(5), |a| a.ready)?;
+        let result = (|| -> Result<(), String> {
+            for &id in &ids {
+                paint_one(&mut app, id)?;
+            }
+
+            // Single-clicking the blank title bar toggles collapse/expand on every panel kind.
+            for &id in &ids {
+                let (tx, ty) = find_title_blank(&app, id);
+                assert!(!app.panels[&id].cfg.collapsed);
+                app.input(id, WM_LBUTTONDOWN, 0, pack(tx, ty));
+                app.input(id, WM_LBUTTONUP, 0, pack(tx, ty));
+                assert!(app.panels[&id].cfg.collapsed, "panel {id} did not collapse");
+                paint_one(&mut app, id)?;
+
+                app.input(id, WM_LBUTTONDOWN, 0, pack(tx, ty));
+                app.input(id, WM_LBUTTONUP, 0, pack(tx, ty));
+                assert!(!app.panels[&id].cfg.collapsed, "panel {id} did not expand");
+                paint_one(&mut app, id)?;
+            }
+
+            // Single-clicking the title text still enters inline rename without collapsing.
+            let id = ids[0];
+            let [lx, ly, rx, ry] = app.panels[&id].layout().title_text;
+            let text_pt = pack((lx + rx) / 2, (ly + ry) / 2);
+            app.input(id, WM_LBUTTONDOWN, 0, text_pt);
+            app.input(id, WM_LBUTTONUP, 0, text_pt);
+            assert!(app.panels[&id].editor.is_some());
+            assert!(!app.panels[&id].cfg.collapsed);
+            app.commit_rename();
+            paint_one(&mut app, id)?;
+
+            // Dragging the title bar (even back to the starting point) must not toggle collapse.
+            let (tx, ty) = find_title_blank(&app, id);
+            let origin = app.panels[&id].rect;
+            app.input(id, WM_LBUTTONDOWN, 0, pack(tx, ty));
+            app.input(id, WM_MOUSEMOVE, 0, pack(tx + 40, ty + 20));
+            app.frame();
+            app.input(id, WM_MOUSEMOVE, 0, pack(tx - 40, ty - 20));
+            app.input(id, WM_LBUTTONUP, 0, pack(tx - 40, ty - 20));
+            assert!(!app.panels[&id].cfg.collapsed);
+            assert_eq!(app.panels[&id].rect, origin);
+            paint_one(&mut app, id)?;
+
+            // Cancelling a title press with Escape must not toggle collapse.
+            app.input(id, WM_LBUTTONDOWN, 0, pack(tx, ty));
+            app.input(id, WM_KEYDOWN, VK_ESCAPE as usize, 0);
+            app.input(id, WM_LBUTTONUP, 0, pack(tx, ty));
+            assert!(!app.panels[&id].cfg.collapsed);
+
+            // Releasing after sliding onto the title text (within drag threshold) must not toggle.
+            let edge_x = rx;
+            assert_eq!(app.panels[&id].hit(edge_x, ty), Hit::Title);
+            assert_eq!(app.panels[&id].hit(edge_x - 1, ty), Hit::TitleText);
+            app.input(id, WM_LBUTTONDOWN, 0, pack(edge_x, ty));
+            app.input(id, WM_LBUTTONUP, 0, pack(edge_x - 1, ty));
+            assert!(!app.panels[&id].cfg.collapsed);
+            assert!(app.panels[&id].editor.is_none());
+
+            // Locked panels still collapse/expand on title click, while dragging does neither.
+            app.panel_edit(id, |p| p.locked = true);
+            paint_one(&mut app, id)?;
+            let (tx, ty) = find_title_blank(&app, id);
+            let locked_origin = app.panels[&id].rect;
+            app.input(id, WM_LBUTTONDOWN, 0, pack(tx, ty));
+            app.input(id, WM_MOUSEMOVE, 0, pack(tx + 40, ty));
+            app.input(id, WM_MOUSEMOVE, 0, pack(tx, ty));
+            app.input(id, WM_LBUTTONUP, 0, pack(tx, ty));
+            assert!(!app.panels[&id].cfg.collapsed);
+            assert_eq!(app.panels[&id].rect, locked_origin);
+
+            app.input(id, WM_LBUTTONDOWN, 0, pack(tx, ty));
+            app.input(id, WM_LBUTTONUP, 0, pack(tx, ty));
+            assert!(app.panels[&id].cfg.collapsed);
+            paint_one(&mut app, id)?;
+
+            // Rapid second click (WM_LBUTTONDBLCLK) toggles back on release, and drags cleanly when unlocked.
+            app.input(id, WM_LBUTTONDBLCLK, 0, pack(tx, ty));
+            app.input(id, WM_LBUTTONUP, 0, pack(tx, ty));
+            assert!(!app.panels[&id].cfg.collapsed);
+            app.panel_edit(id, |p| p.locked = false);
+            paint_one(&mut app, id)?;
+            let before_drag = app.panels[&id].rect;
+            app.input(id, WM_LBUTTONDBLCLK, 0, pack(tx, ty));
+            app.input(id, WM_MOUSEMOVE, 0, pack(tx + 48, ty + 24));
+            app.frame();
+            app.input(id, WM_LBUTTONUP, 0, pack(tx + 48, ty + 24));
+            assert!(!app.panels[&id].cfg.collapsed);
+            assert_ne!(app.panels[&id].rect, before_drag);
+            Ok(())
+        })();
+        let shut = app.shutdown();
+        result.and(shut)
     }
 }
